@@ -8,12 +8,12 @@ from django.db import models
 from django.db.models import Count
 from django.utils.html import format_html, format_html_join
 
-from .models import PROTECT_DAYS, Consultant, Deal, DealType, LeadReport, LoginAttempt, Referral, ReferralLog, TwoFactor, money_text
+from .models import PROTECT_DAYS, Consultant, Deal, DealType, FollowUp, LeadReport, LoginAttempt, Referral, ReferralLog, TwoFactor, money_text
 
 SITE = "https://summitbrilliance.com"
 GROUP = "銷售顧問"
 GROUP_PERMS = ["view_referral", "change_referral", "add_referral", "view_consultant", "change_consultant", "view_leadreport",
-               "view_deal", "add_deal", "change_deal"]
+               "view_deal", "add_deal", "change_deal", "view_followup", "add_followup"]
 
 
 def own(request):
@@ -181,7 +181,7 @@ from datetime import timedelta  # noqa: E402
 ENQ_FIELDS = [("created_at", "提交時間"), ("language", "語言"), ("parent_name", "家長／監護人"), ("student_name", "學生"),
               ("phone", "電話"), ("email", "電郵"), ("school", "就讀學校"), ("grade", "年級"), ("service", "感興趣的服務"),
               ("channel", "偏好聯絡方式"), ("message", "留言")]
-FOLLOW_FIELDS = {"status", "next_date", "notes"}
+FOLLOW_FIELDS = {"status", "next_date"}
 
 
 class LeadForm(forms.ModelForm):
@@ -253,6 +253,23 @@ class DueFilter(admin.SimpleListFilter):
         return qs
 
 
+class FollowUpInline(admin.TabularInline):
+    """跟進紀錄 inside a 客戶報備: every follow-up is a new entry with time and author; old entries can't be edited."""
+    model = FollowUp
+    extra = 1
+    fields = ("when", "author", "text")
+    readonly_fields = ("when", "author")
+    verbose_name, verbose_name_plural = "跟進", "跟進紀錄（每次跟進喺最底空格寫一條，儲存後自動記低時間同記錄人）"
+    formfield_overrides = {models.TextField: {"widget": forms.Textarea(attrs={"rows": 2, "cols": 80})}}
+
+    def has_change_permission(self, request, obj=None): return False  # existing entries are read-only for everybody
+    def has_delete_permission(self, request, obj=None): return request.user.is_superuser
+
+    @admin.display(description="時間")
+    def when(self, obj):
+        return timezone.localtime(obj.at).strftime("%Y-%m-%d %H:%M") if obj and obj.pk else "儲存時自動填"
+
+
 class DealForm(forms.ModelForm):
     class Meta:
         model = Deal
@@ -278,7 +295,7 @@ class DealInline(admin.TabularInline):
     form = DealForm
     extra = 0
     fields = ("date", "kind", "product", "event", "amount", "currency")
-    verbose_name, verbose_name_plural = "成交", "成交紀錄（每單生意一行；撳「新增另一個成交」加一筆）"
+    verbose_name, verbose_name_plural = "成交", "成交紀錄（每單生意一行；撳「新增其它 成交」加一筆）"
 
     def has_delete_permission(self, request, obj=None): return request.user.is_superuser
 
@@ -286,11 +303,12 @@ class DealInline(admin.TabularInline):
 @admin.register(Referral)
 class LeadAdmin(admin.ModelAdmin):
     form = LeadForm
-    inlines = [DealInline]
+    inlines = [FollowUpInline, DealInline]
+    change_form_template = "admin/consultants/referral_change_form.html"
     list_display = ("reg_date", "student_name", "gender", "phone", "coop", "consultant", "status", "next_col", "deal_col", "protection")
     list_display_links = ("reg_date", "student_name")
     list_filter = ("status", DueFilter, "coop_type", "consultant", ProtectionFilter, "source")
-    search_fields = ("student_name", "parent_name", "phone", "wechat", "email", "coop_name", "notes")
+    search_fields = ("student_name", "parent_name", "phone", "wechat", "email", "coop_name", "followups__text")
     date_hierarchy = "created_at"
 
     def get_form(self, request, obj=None, **kw):
@@ -317,7 +335,7 @@ class LeadAdmin(admin.ModelAdmin):
         fs = [("服務對象（學生）", {"fields": ("student_name", "gender", "id_last4", "grade", "school")}),
               ("客戶（家長）", {"fields": ("parent_name", "phone", "wechat", "email", "interest")}),
               ("來源", {"fields": ("coop_type", "coop_name")}),
-              ("跟進", {"fields": ("status", "next_date", "notes")})]
+              ("跟進", {"fields": ("status", "next_date")})]
         if obj and obj.enquiry_ids.strip(","): fs.insert(0, ("官網查詢內容", {"fields": ("details",)}))
         if obj: fs.append(("成交總額", {"fields": ("deal_total",), "description": "下面「成交紀錄」所有成交加埋。"}))
         info = ["protection", "created_at", "last_activity"] + (["source", "code"] if request.user.is_superuser else [])
@@ -340,9 +358,10 @@ class LeadAdmin(admin.ModelAdmin):
             obj.last_activity = timezone.now()
         for m in getattr(form, "claims", []):  # an unassigned website enquiry of the same student: merge it in
             for pk in m.enquiry_list(): obj.add_enquiry(pk)
-            if m.notes and m.notes not in obj.notes: obj.notes = (obj.notes + "\n" + m.notes).strip()
         super().save_model(request, obj, form, change)
-        for m in getattr(form, "claims", []): m.delete()
+        for m in getattr(form, "claims", []):
+            m.followups.update(referral=obj)  # keep the merged enquiry's notes (e.g. 客戶留言)
+            m.delete()
         by = obj.consultant.name_zh if obj.consultant else "公司"
         for m in getattr(form, "releases", []): L.release(m, by)
         if not change: N.new_referral(obj, by_company=request.user.is_superuser)
@@ -354,15 +373,25 @@ class LeadAdmin(admin.ModelAdmin):
         if E and hasattr(E, "followed_up") and obj.enquiry_list():
             E._base_manager.filter(pk__in=obj.enquiry_list()).update(followed_up=obj.status not in ("new",))
 
+    def save_formset(self, request, form, formset, change):
+        if formset.model is not FollowUp: return super().save_formset(request, form, formset, change)
+        from .history import who
+        _, author = who()
+        for f in formset.save(commit=False):  # only new entries: old ones are read-only
+            f.user, f.author, f.at = request.user, author, timezone.now()
+            f.save()
+        for f in formset.deleted_objects: f.delete()
+
     def save_related(self, request, form, formsets, change):
-        """After the deals are saved: a deal counts as follow-up, and a client with a new deal is 已簽約."""
+        """After deals / follow-ups are saved: they count as follow-up, and a client with a new deal is 已簽約."""
+        # (checked before saving: once saved, a new read-only entry no longer counts as changed)
+        touched = [fs for fs in formsets if fs.model in (Deal, FollowUp) and fs.has_changed()]
         super().save_related(request, form, formsets, change)
         obj = form.instance
-        dealt = [fs for fs in formsets if fs.model is Deal and fs.has_changed()]
-        if not dealt: return
+        if not touched: return
         obj.last_activity = timezone.now()
         fields = ["last_activity"]
-        if any(fs.new_objects for fs in dealt) and obj.status != "signed":
+        if any(fs.new_objects for fs in touched if fs.model is Deal) and obj.status != "signed":
             obj.status = "signed"; fields.append("status")
             messages.info(request, "已加入新成交，進度已自動改為「已簽約」（永久保護）。")
         obj.save(update_fields=fields + ["updated_at"])
@@ -518,7 +547,7 @@ class LeadReportAdmin(admin.ModelAdmin):
 
     def changelist_view(self, request, extra_context=None):
         p = request.GET.get("p") if request.GET.get("p") in dict(PERIODS) else "year"
-        qs = Referral.objects.select_related("consultant").prefetch_related("deals")
+        qs = Referral.objects.select_related("consultant").prefetch_related("deals", "followups")
         dq = Deal.objects.select_related("referral__consultant", "kind")
         start = period_start(p)
         if start: qs, dq = qs.filter(created_at__date__gte=start), dq.filter(date__gte=start)

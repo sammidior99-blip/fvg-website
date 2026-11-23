@@ -6,7 +6,7 @@ import re
 
 from django.utils import timezone
 
-from .models import Referral
+from .models import FollowUp, Referral
 
 
 def norm_name(s): return re.sub(r"\s+", "", s or "").lower()
@@ -41,16 +41,19 @@ def siblings(phone, name, exclude_pk=None):
             if norm_phone(r.phone) == p and norm_name(r.student_name) != n]
 
 
-def note(obj, text):
-    stamp = timezone.localtime().strftime("%Y-%m-%d")
-    obj.notes = (obj.notes.rstrip() + "\n" if obj.notes.strip() else "") + f"[{stamp}] {text}"
+def note(obj, text, author="系統"):
+    """Add a 跟進紀錄 entry; for an unsaved record it is written when the record is saved (see history.py)."""
+    if obj.pk:
+        FollowUp.objects.create(referral=obj, author=author, text=text)
+    else:
+        obj._fvg_pending_notes = getattr(obj, "_fvg_pending_notes", []) + [(author, text)]
 
 
 def release(old, by):
     """An expired record that someone else has now registered."""
     old.status = "released"
     note(old, f"保護期已過，由 {by} 重新報備。")
-    old.save(update_fields=["status", "notes", "updated_at"])
+    old.save(update_fields=["status", "updated_at"])
 
 
 def from_enquiry(e, consultant=None, code=""):
@@ -86,7 +89,7 @@ def from_enquiry(e, consultant=None, code=""):
                  school=f("school"), grade=str(disp("grade"))[:50], interest=str(disp("service"))[:200],
                  last_activity=timezone.now() if consultant else None)
     r.add_enquiry(e.pk)
-    if f("message"): r.notes = f"客戶留言：{f('message')}"
+    if f("message"): note(r, f"客戶留言：{f('message')}", "客戶（官網表格）")
     r.save()
     for m in found:  # older, expired registrations of the same student
         release(m, consultant.name_zh if consultant else "官網新查詢")

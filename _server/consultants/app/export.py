@@ -81,7 +81,7 @@ def report_xlsx(request, ctx, rows, deals, period_label, consultant):
     cols2 = (["報備時間"] + (["報備顧問", "顧問代號"] if ctx["is_boss"] else [])
              + ["服務對象", "性別", "年級", "就讀學校", "客戶／家長", "電話", "微信號", "電郵", "感興趣的服務",
                 "合作方式", "合作方名稱", "錄入方式", "進度", "下次跟進日期", "最後跟進", "保護狀態",
-                "成交筆數（全部）", "成交總額（全部）"] + [f"成交總額 {c}" for c in CURRENCIES] + ["跟進備註"])
+                "成交筆數（全部）", "成交總額（全部）"] + [f"成交總額 {c}" for c in CURRENCIES] + ["跟進紀錄"])
     header(ws2, cols2)
     for r in sorted(rows, key=lambda r: r.created_at):
         u = r.protected_until()
@@ -93,7 +93,7 @@ def report_xlsx(request, ctx, rows, deals, period_label, consultant):
             + [r.student_name, r.get_gender_display() if r.gender else "", r.grade, r.school, r.parent_name, r.phone, r.wechat, r.email,
                r.interest, r.get_coop_type_display(), r.coop_name, r.get_source_display(), r.get_status_display(), r.next_date,
                loc(r.last_activity), prot, len(r.deals.all()), r.deal_total_text() if r.deals.all() else ""]
-            + [float(t[c]) if c in t else None for c in CURRENCIES for t in [r.deal_totals()]] + [r.notes])
+            + [float(t[c]) if c in t else None for c in CURRENCIES for t in [r.deal_totals()]] + [r.notes_text()])
     for row in ws2.iter_rows(min_row=2):
         for cell in row:
             if hasattr(cell.value, "hour"): cell.number_format = "yyyy-mm-dd hh:mm"

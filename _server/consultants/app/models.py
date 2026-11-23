@@ -2,6 +2,7 @@ from django.conf import settings
 from django.core.files.storage import FileSystemStorage
 from django.core.validators import RegexValidator, FileExtensionValidator
 from django.db import models
+from django.utils import timezone
 
 # Photos and WeChat QR codes live outside the code folder and are served by nginx at /consultant-media/
 media = FileSystemStorage(location=getattr(settings, "CONSULTANT_MEDIA_ROOT", "/var/www/consultant-media"),
@@ -106,7 +107,7 @@ class Referral(models.Model):
     # follow-up
     status = models.CharField("進度", max_length=10, choices=STATUS, default="new")
     next_date = models.DateField("下次跟進日期", null=True, blank=True)
-    notes = models.TextField("跟進備註", blank=True, help_text="例如：已 WhatsApp 聯絡，家長想了解英國本科，約咗下星期三見面。")
+    # follow-up notes: see FollowUp (跟進紀錄), one entry per follow-up
     last_activity = models.DateTimeField("最後跟進", null=True, blank=True)
     # deals: see Deal (成交紀錄), one row per deal
     created_at = models.DateTimeField("報備時間", auto_now_add=True)
@@ -139,6 +140,13 @@ class Referral(models.Model):
         u = self.protected_until()
         return u == "permanent" or (u is not None and u >= (today or timezone.localdate()))
 
+
+    def notes_text(self, last=None):
+        """The follow-up entries as plain text, oldest first (last=n: only the newest n)."""
+        if not self.pk: return ""
+        rows = list(self.followups.all())
+        if last: rows = rows[-last:]
+        return "\n".join(str(f) for f in rows)
 
     def deal_totals(self):
         """{currency: total} of all this client's deals."""
@@ -193,6 +201,23 @@ class Deal(models.Model):
         bits = [f"{self.date:%Y-%m-%d}" if self.date else "", str(self.kind) if self.kind_id else "",
                 self.get_product_display() if self.product else "", amount, f"活動：{self.event}" if self.event else ""]
         return " · ".join(b for b in bits if b)
+
+
+class FollowUp(models.Model):
+    """One follow-up note (跟進紀錄) of a client: who wrote it and when. Entries are never edited, only added;
+    the company can delete one. System events (assignment, release, a new website enquiry) are added here too."""
+    referral = models.ForeignKey(Referral, verbose_name="客戶報備", on_delete=models.CASCADE, related_name="followups")
+    at = models.DateTimeField("時間", default=timezone.now, db_index=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name="帳號", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    author = models.CharField("記錄人", max_length=150, blank=True)
+    text = models.TextField("跟進內容", help_text="例如：已 WhatsApp 聯絡，家長想了解英國本科，約咗下星期三見面。")
+
+    class Meta:
+        verbose_name = verbose_name_plural = "跟進紀錄"
+        ordering = ["at", "pk"]
+
+    def __str__(self):
+        return f"[{timezone.localtime(self.at):%Y-%m-%d %H:%M} {self.author or '—'}] {self.text}"
 
 
 class LeadReport(Referral):

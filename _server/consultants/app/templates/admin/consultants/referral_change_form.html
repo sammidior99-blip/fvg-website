@@ -1,0 +1,19 @@
+{% extends "admin/change_form.html" %}
+{% comment %}客戶報備: the 跟進紀錄 and 成交紀錄 tables come right after 跟進 / 成交總額, before 報備資料 and 修改紀錄.{% endcomment %}
+{% block field_sets %}
+{% for fieldset in adminform %}{% if fieldset.name != "報備資料" and fieldset.name != "修改紀錄" %}
+  {% include "admin/includes/fieldset.html" with heading_level=2 prefix="fieldset" id_prefix=0 id_suffix=forloop.counter0 %}
+{% endif %}{% endfor %}
+{% for inline_admin_formset in inline_admin_formsets %}
+    {% include inline_admin_formset.opts.template %}
+{% endfor %}
+{% for fieldset in adminform %}{% if fieldset.name == "報備資料" or fieldset.name == "修改紀錄" %}
+  {% include "admin/includes/fieldset.html" with heading_level=2 prefix="fieldset" id_prefix=0 id_suffix=forloop.counter0 %}
+{% endif %}{% endfor %}
+{% endblock %}
+{% block inline_field_sets %}{% endblock %}
+{% block extrastyle %}{{ block.super }}<style>
+#followups-group td.original p, #deals-group td.original p{display:none}
+#followups-group td.field-when{white-space:nowrap}
+#followups-group td.field-text p{white-space:pre-wrap;margin:0}
+</style>{% endblock %}

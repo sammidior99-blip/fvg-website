@@ -8,7 +8,7 @@ from decimal import Decimal
 from django.db.models.signals import post_delete, post_init, post_save, pre_delete
 
 from .middleware import current_request
-from .models import Deal, Referral, ReferralLog
+from .models import Deal, FollowUp, Referral, ReferralLog
 
 SKIP = {"id", "created_at", "updated_at", "enquiry_ids", "last_activity"}
 
@@ -65,6 +65,9 @@ def remember(sender, instance, **kw):
 
 def saved(sender, instance, created, raw=False, **kw):
     if raw: return
+    for author, text in getattr(instance, "_fvg_pending_notes", []):  # leads.note() on a record not saved yet
+        FollowUp.objects.create(referral=instance, author=author, text=text)
+    instance._fvg_pending_notes = []
     before = getattr(instance, "_fvg_before", None)
     user, actor = who()
     if created or before is None:
@@ -84,6 +87,7 @@ def deleted(sender, instance, **kw):
     ch = [[str(f.verbose_name), show(instance, f, getattr(instance, f.attname)), ""] for f in tracked()
           if getattr(instance, f.attname) not in (None, "") and f.name != "currency"]
     ch += [["成交紀錄", d, ""] for d in getattr(instance, "_fvg_deals", [])]
+    ch += [["跟進紀錄", n, ""] for n in getattr(instance, "_fvg_notes", [])]
     ReferralLog.objects.create(referral=None, referral_pk=instance.pk, label=str(instance)[:250],
                                user=user, actor=actor, action="delete", changes=ch)
     _deleting.pks = getattr(_deleting, "pks", set()) - {instance.pk}
@@ -136,6 +140,19 @@ def deal_deleted(sender, instance, **kw):
 def referral_deleting(sender, instance, **kw):
     _deleting.pks = getattr(_deleting, "pks", set()) | {instance.pk}
     instance._fvg_deals = [str(d) for d in instance.deals.all()]
+    instance._fvg_notes = [str(f) for f in instance.followups.all()]
+
+
+# ---------------------------------------------------------------- follow-up notes (跟進紀錄)
+def followup_saved(sender, instance, created, raw=False, **kw):
+    """Entries typed by a person are logged; system entries (assignment etc.) already show up in the change itself."""
+    if raw or not created or not instance.user_id: return
+    deal_log(instance, "change", [["跟進紀錄（新增）", "", instance.text]])
+
+
+def followup_deleted(sender, instance, **kw):
+    if instance.referral_id in getattr(_deleting, "pks", set()): return
+    deal_log(instance, "change", [["跟進紀錄（刪除）", str(instance), ""]])
 
 
 def connect():
@@ -146,3 +163,5 @@ def connect():
     post_init.connect(deal_remember, sender=Deal, dispatch_uid="fvg-deal-log-init")
     post_save.connect(deal_saved, sender=Deal, dispatch_uid="fvg-deal-log-save")
     post_delete.connect(deal_deleted, sender=Deal, dispatch_uid="fvg-deal-log-delete")
+    post_save.connect(followup_saved, sender=FollowUp, dispatch_uid="fvg-followup-log-save")
+    post_delete.connect(followup_deleted, sender=FollowUp, dispatch_uid="fvg-followup-log-delete")
