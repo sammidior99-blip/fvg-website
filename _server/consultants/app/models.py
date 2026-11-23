@@ -108,11 +108,7 @@ class Referral(models.Model):
     next_date = models.DateField("下次跟進日期", null=True, blank=True)
     notes = models.TextField("跟進備註", blank=True, help_text="例如：已 WhatsApp 聯絡，家長想了解英國本科，約咗下星期三見面。")
     last_activity = models.DateTimeField("最後跟進", null=True, blank=True)
-    # deal
-    signed_date = models.DateField("簽約日期", null=True, blank=True)
-    product = models.CharField("簽約產品", max_length=10, choices=PRODUCTS, blank=True)
-    amount = models.DecimalField("合約金額", max_digits=12, decimal_places=2, null=True, blank=True)
-    currency = models.CharField("貨幣", max_length=3, choices=CURRENCY, default="HKD")
+    # deals: see Deal (成交紀錄), one row per deal
     created_at = models.DateTimeField("報備時間", auto_now_add=True)
     updated_at = models.DateTimeField("最後更新", auto_now=True)
 
@@ -142,6 +138,61 @@ class Referral(models.Model):
         from django.utils import timezone
         u = self.protected_until()
         return u == "permanent" or (u is not None and u >= (today or timezone.localdate()))
+
+
+    def deal_totals(self):
+        """{currency: total} of all this client's deals."""
+        t = {}
+        for d in self.deals.all():
+            if d.amount is not None: t[d.currency] = t.get(d.currency, 0) + d.amount
+        return t
+
+    def deal_total_text(self):
+        return money_text(self.deal_totals())
+
+
+def money_text(totals):
+    """{"HKD": 50000, "CNY": 8000} -> "CNY 8,000、HKD 50,000"."""
+    return "、".join(f"{c} {v:,.0f}" for c, v in sorted(totals.items()) if v) or "—"
+
+
+class DealType(models.Model):
+    """成交類型 (新簽約、續約、加購...). The company can add more in the admin."""
+    name = models.CharField("名稱", max_length=40, unique=True)
+    order = models.PositiveSmallIntegerField("排序", default=10, help_text="數字細嘅排前")
+    active = models.BooleanField("使用中", default=True, help_text="唔再用就取消剔選；舊紀錄會保留。")
+
+    class Meta:
+        verbose_name = verbose_name_plural = "成交類型"
+        ordering = ["order", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+DEFAULT_DEAL_TYPES = ["新簽約", "續約", "加購", "升級", "其他"]
+
+
+class Deal(models.Model):
+    """One deal (成交) of a client. A client can have several: first contract, renewal, add-on..."""
+    referral = models.ForeignKey(Referral, verbose_name="客戶報備", on_delete=models.CASCADE, related_name="deals")
+    kind = models.ForeignKey(DealType, verbose_name="成交類型", on_delete=models.PROTECT, related_name="deals")
+    date = models.DateField("成交日期")
+    product = models.CharField("產品", max_length=10, choices=PRODUCTS, blank=True)
+    event = models.CharField("活動名稱", max_length=150, blank=True, help_text="例如邊個講座或者推廣帶嚟呢單生意；可留空")
+    amount = models.DecimalField("金額", max_digits=12, decimal_places=2, null=True, blank=True)
+    currency = models.CharField("貨幣", max_length=3, choices=CURRENCY, default="HKD")
+    created_at = models.DateTimeField("錄入時間", auto_now_add=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "成交紀錄"
+        ordering = ["date", "pk"]
+
+    def __str__(self):
+        amount = f"{self.currency} {self.amount:,.0f}" if self.amount is not None else "金額未填"
+        bits = [f"{self.date:%Y-%m-%d}" if self.date else "", str(self.kind) if self.kind_id else "",
+                self.get_product_display() if self.product else "", amount, f"活動：{self.event}" if self.event else ""]
+        return " · ".join(b for b in bits if b)
 
 
 class LeadReport(Referral):

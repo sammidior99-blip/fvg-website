@@ -14,6 +14,15 @@ class ConsultantsConfig(AppConfig):
         from .history import connect as connect_history
         connect_history()  # 修改紀錄 for every change of a 客戶報備
 
+        from django.db.models.signals import post_migrate
+
+        def update_group(sender, **kw):
+            """After install.sh's migrate: give the existing 銷售顧問 group any new permissions (e.g. 成交紀錄)."""
+            from django.contrib.auth.models import Group
+            from .admin import GROUP, sync_group
+            if Group.objects.filter(name=GROUP).exists(): sync_group()
+        post_migrate.connect(update_group, sender=self, weak=False, dispatch_uid="fvg-consultant-group")
+
         def remember(sender, instance, created, **kw):
             """A new website booking form: register the student automatically (and credit the consultant whose link was used)."""
             if not created: return

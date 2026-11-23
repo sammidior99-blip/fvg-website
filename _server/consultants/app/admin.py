@@ -4,14 +4,16 @@ from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.contrib.auth.password_validation import validate_password
+from django.db import models
 from django.db.models import Count
 from django.utils.html import format_html, format_html_join
 
-from .models import PROTECT_DAYS, Consultant, LeadReport, LoginAttempt, Referral, ReferralLog, TwoFactor
+from .models import PROTECT_DAYS, Consultant, Deal, DealType, LeadReport, LoginAttempt, Referral, ReferralLog, TwoFactor, money_text
 
 SITE = "https://summitbrilliance.com"
 GROUP = "銷售顧問"
-GROUP_PERMS = ["view_referral", "change_referral", "add_referral", "view_consultant", "change_consultant", "view_leadreport"]
+GROUP_PERMS = ["view_referral", "change_referral", "add_referral", "view_consultant", "change_consultant", "view_leadreport",
+               "view_deal", "add_deal", "change_deal"]
 
 
 def own(request):
@@ -25,6 +27,13 @@ def enquiry_model():
         return apps.get_model("pages", "Enquiry")
     except LookupError:
         return None
+
+
+def sync_group():
+    """The 銷售顧問 group with exactly the permissions consultants need (also run after every migrate)."""
+    g, _ = Group.objects.get_or_create(name=GROUP)
+    g.permissions.set(Permission.objects.filter(content_type__app_label="consultants", codename__in=GROUP_PERMS))
+    return g
 
 
 # ================================================================ consultants
@@ -126,9 +135,7 @@ class ConsultantAdmin(admin.ModelAdmin):
             tf.enabled, tf.secret, tf.backup_codes, tf.enabled_at = False, "", "", None
         tf.required = bool(form.cleaned_data.get("require_2fa"))
         tf.save()
-        g, _ = Group.objects.get_or_create(name=GROUP)
-        g.permissions.set(Permission.objects.filter(content_type__app_label="consultants", codename__in=GROUP_PERMS))
-        u.groups.add(g)
+        u.groups.add(sync_group())
         if obj.user_id != u.pk:
             obj.user = u
             obj.save(update_fields=["user"])
@@ -174,7 +181,7 @@ from datetime import timedelta  # noqa: E402
 ENQ_FIELDS = [("created_at", "提交時間"), ("language", "語言"), ("parent_name", "家長／監護人"), ("student_name", "學生"),
               ("phone", "電話"), ("email", "電郵"), ("school", "就讀學校"), ("grade", "年級"), ("service", "感興趣的服務"),
               ("channel", "偏好聯絡方式"), ("message", "留言")]
-FOLLOW_FIELDS = {"status", "next_date", "notes", "signed_date", "product", "amount"}
+FOLLOW_FIELDS = {"status", "next_date", "notes"}
 
 
 class LeadForm(forms.ModelForm):
@@ -203,8 +210,6 @@ class LeadForm(forms.ModelForm):
 
     def clean(self):
         d = super().clean()
-        if d.get("status") == "signed" and not d.get("signed_date"):
-            d["signed_date"] = timezone.localdate(); self.cleaned_data["signed_date"] = d["signed_date"]
         mine = Consultant.objects.filter(user=self.request.user).first() if not self.request.user.is_superuser else d.get("consultant")
         self.claims, self.releases = [], []
         for m in L.matches(d.get("student_name"), d.get("gender"), d.get("phone"), d.get("id_last4"), exclude_pk=self.instance.pk):
@@ -248,10 +253,41 @@ class DueFilter(admin.SimpleListFilter):
         return qs
 
 
+class DealForm(forms.ModelForm):
+    class Meta:
+        model = Deal
+        fields = ("date", "kind", "product", "event", "amount", "currency")
+        widgets = {"event": forms.TextInput(attrs={"size": 24, "placeholder": "可留空"})}
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        types = DealType.objects.filter(active=True)
+        if self.instance.pk and self.instance.kind_id:  # a type no longer in use still shows on old deals
+            types = DealType.objects.filter(models.Q(active=True) | models.Q(pk=self.instance.kind_id))
+        self.fields["kind"].queryset = types
+        if not self.instance.pk:
+            self.fields["date"].initial = timezone.localdate
+            first = types.first()
+            if first: self.fields["kind"].initial = first.pk
+        self.fields["amount"].required = True
+
+
+class DealInline(admin.TabularInline):
+    """成交紀錄 inside a 客戶報備: one row per deal (first contract, renewal, add-on...)."""
+    model = Deal
+    form = DealForm
+    extra = 0
+    fields = ("date", "kind", "product", "event", "amount", "currency")
+    verbose_name, verbose_name_plural = "成交", "成交紀錄（每單生意一行；撳「新增另一個成交」加一筆）"
+
+    def has_delete_permission(self, request, obj=None): return request.user.is_superuser
+
+
 @admin.register(Referral)
 class LeadAdmin(admin.ModelAdmin):
     form = LeadForm
-    list_display = ("reg_date", "student_name", "gender", "phone", "coop", "consultant", "status", "next_col", "protection")
+    inlines = [DealInline]
+    list_display = ("reg_date", "student_name", "gender", "phone", "coop", "consultant", "status", "next_col", "deal_col", "protection")
     list_display_links = ("reg_date", "student_name")
     list_filter = ("status", DueFilter, "coop_type", "consultant", ProtectionFilter, "source")
     search_fields = ("student_name", "parent_name", "phone", "wechat", "email", "coop_name", "notes")
@@ -265,7 +301,7 @@ class LeadAdmin(admin.ModelAdmin):
         return F
 
     def get_queryset(self, request):
-        qs = super().get_queryset(request).select_related("consultant")
+        qs = super().get_queryset(request).select_related("consultant").prefetch_related("deals")
         if request.user.is_superuser: return qs
         c = own(request)
         return qs.filter(consultant=c).exclude(status="released") if c else qs.none()
@@ -281,9 +317,9 @@ class LeadAdmin(admin.ModelAdmin):
         fs = [("服務對象（學生）", {"fields": ("student_name", "gender", "id_last4", "grade", "school")}),
               ("客戶（家長）", {"fields": ("parent_name", "phone", "wechat", "email", "interest")}),
               ("來源", {"fields": ("coop_type", "coop_name")}),
-              ("跟進", {"fields": ("status", "next_date", "notes")}),
-              ("成交", {"fields": ("signed_date", "product", "amount", "currency")})]
+              ("跟進", {"fields": ("status", "next_date", "notes")})]
         if obj and obj.enquiry_ids.strip(","): fs.insert(0, ("官網查詢內容", {"fields": ("details",)}))
+        if obj: fs.append(("成交總額", {"fields": ("deal_total",), "description": "下面「成交紀錄」所有成交加埋。"}))
         info = ["protection", "created_at", "last_activity"] + (["source", "code"] if request.user.is_superuser else [])
         if request.user.is_superuser: fs.insert(0, ("報備顧問", {"fields": ("consultant",)}))
         if obj: fs.append(("報備資料", {"fields": info}))
@@ -291,7 +327,7 @@ class LeadAdmin(admin.ModelAdmin):
         return fs
 
     def get_readonly_fields(self, request, obj=None):
-        return ("details", "protection", "created_at", "last_activity", "source", "code", "history")
+        return ("details", "protection", "created_at", "last_activity", "source", "code", "history", "deal_total")
 
     def has_delete_permission(self, request, obj=None): return request.user.is_superuser
 
@@ -317,6 +353,29 @@ class LeadAdmin(admin.ModelAdmin):
         E = enquiry_model()
         if E and hasattr(E, "followed_up") and obj.enquiry_list():
             E._base_manager.filter(pk__in=obj.enquiry_list()).update(followed_up=obj.status not in ("new",))
+
+    def save_related(self, request, form, formsets, change):
+        """After the deals are saved: a deal counts as follow-up, and a client with a new deal is 已簽約."""
+        super().save_related(request, form, formsets, change)
+        obj = form.instance
+        dealt = [fs for fs in formsets if fs.model is Deal and fs.has_changed()]
+        if not dealt: return
+        obj.last_activity = timezone.now()
+        fields = ["last_activity"]
+        if any(fs.new_objects for fs in dealt) and obj.status != "signed":
+            obj.status = "signed"; fields.append("status")
+            messages.info(request, "已加入新成交，進度已自動改為「已簽約」（永久保護）。")
+        obj.save(update_fields=fields + ["updated_at"])
+
+    @admin.display(description="成交總額")
+    def deal_col(self, obj):
+        t = obj.deal_totals()
+        return money_text(t) if t else "—"
+
+    @admin.display(description="成交總額")
+    def deal_total(self, obj):
+        n = len(obj.deals.all()) if obj.pk else 0
+        return f"{obj.deal_total_text()}（共 {n} 筆）" if n else "未有成交"
 
     @admin.display(description="下次跟進日期", ordering="next_date")
     def next_col(self, obj):
@@ -429,20 +488,26 @@ def period_start(p):
     return None
 
 
-def summarise(rows):
-    """Counts per status, deals and amounts for a list of leads."""
+def summarise(rows, deals=()):
+    """Counts per status for a list of leads (registered in the period), plus the deals made in the period."""
     today = timezone.localdate()
-    s = {"total": len(rows), "by": {k: 0 for k, _ in Referral._meta.get_field("status").choices}, "protected": 0, "due": 0, "amounts": {}}
+    s = {"total": len(rows), "by": {k: 0 for k, _ in Referral._meta.get_field("status").choices}, "protected": 0, "due": 0}
     for r in rows:
         s["by"][r.status] = s["by"].get(r.status, 0) + 1
         if r.is_protected(today): s["protected"] += 1
         if r.next_date and r.next_date <= today and r.status not in ("signed", "closed", "released"): s["due"] += 1
-        if r.status == "signed" and r.amount: s["amounts"][r.currency] = s["amounts"].get(r.currency, 0) + r.amount
     active = s["total"] - s["by"].get("released", 0)
     s["signed"] = s["by"].get("signed", 0)
     s["rate"] = f"{s['signed'] * 100 / active:.0f}%" if active else "—"
-    s["amount_text"] = "、".join(f"{c} {v:,.0f}" for c, v in sorted(s["amounts"].items())) or "—"
+    s.update(deal_summary(deals))
     return s
+
+
+def deal_summary(deals):
+    amounts = {}
+    for d in deals:
+        if d.amount is not None: amounts[d.currency] = amounts.get(d.currency, 0) + d.amount
+    return {"deals": len(deals), "clients": len({d.referral_id for d in deals}), "amounts": amounts, "amount_text": money_text(amounts)}
 
 
 @admin.register(LeadReport)
@@ -453,29 +518,58 @@ class LeadReportAdmin(admin.ModelAdmin):
 
     def changelist_view(self, request, extra_context=None):
         p = request.GET.get("p") if request.GET.get("p") in dict(PERIODS) else "year"
-        qs = Referral.objects.select_related("consultant")
+        qs = Referral.objects.select_related("consultant").prefetch_related("deals")
+        dq = Deal.objects.select_related("referral__consultant", "kind")
         start = period_start(p)
-        if start: qs = qs.filter(created_at__date__gte=start)
+        if start: qs, dq = qs.filter(created_at__date__gte=start), dq.filter(date__gte=start)
         c = own(request)
-        if not request.user.is_superuser: qs = qs.filter(consultant=c) if c else qs.none()
-        rows = list(qs)
+        if not request.user.is_superuser:
+            qs = qs.filter(consultant=c) if c else qs.none()
+            dq = dq.filter(referral__consultant=c).exclude(referral__status="released") if c else dq.none()
+        rows, deals = list(qs), list(dq)
         statuses = [(k, v) for k, v in Referral._meta.get_field("status").choices if k != "released"]
 
         def group(key, label):
-            g = {}
+            """Leads (by 報備時間) and deals (by 成交日期) of the period, grouped by key(lead)."""
+            g, gd = {}, {}
             for r in rows: g.setdefault(key(r), []).append(r)
-            return sorted(((label(k), summarise(v)) for k, v in g.items()), key=lambda x: -x[1]["total"])
+            for d in deals: gd.setdefault(key(d.referral), []).append(d)
+            return sorted(((label(k), summarise(g.get(k, []), gd.get(k, []))) for k in {**g, **gd}),
+                          key=lambda x: (-x[1]["total"], -x[1]["deals"]))
+
+        def deal_group(key):
+            g = {}
+            for d in deals: g.setdefault(key(d), []).append(d)
+            return sorted(((k, deal_summary(v)) for k, v in g.items()), key=lambda x: (-x[1]["deals"], x[0]))
         coop_label = dict(Referral._meta.get_field("coop_type").choices)
         ctx = {**self.admin_site.each_context(request), "title": "業績總覽", "opts": self.model._meta,
-               "periods": PERIODS, "p": p, "statuses": statuses, "total": summarise(rows),
+               "periods": PERIODS, "p": p, "statuses": statuses, "total": summarise(rows, deals),
+               "by_kind": deal_group(lambda d: str(d.kind)),
+               "by_event": deal_group(lambda d: d.event.strip() or "（未填活動）"),
+               "by_product": deal_group(lambda d: d.get_product_display() if d.product else "（未填產品）"),
                "by_consultant": group(lambda r: r.consultant, lambda k: f"{k.name_zh}（{k.code}）" if k else "未分派"),
                "by_coop": group(lambda r: r.coop_type, lambda k: coop_label.get(k, k)),
                "by_partner": [x for x in group(lambda r: (r.coop_type, r.coop_name.strip()), lambda k: f"{coop_label.get(k[0], k[0])}：{k[1]}") if not x[0].endswith("：")][:30],
                "is_boss": request.user.is_superuser, "protect_days": PROTECT_DAYS}
         if request.GET.get("export") == "xlsx":
             from .export import report_xlsx
-            return report_xlsx(request, ctx, rows, dict(PERIODS)[p], c)
+            return report_xlsx(request, ctx, rows, deals, dict(PERIODS)[p], c)
         return TemplateResponse(request, "admin/consultants/report.html", ctx)
+
+
+@admin.register(DealType)
+class DealTypeAdmin(admin.ModelAdmin):
+    """Company only: the list of 成交類型 that consultants pick from."""
+    list_display = ("name", "order", "active", "used")
+    list_editable = ("order", "active")
+
+    def has_module_permission(self, request): return request.user.is_superuser
+    def has_view_permission(self, request, obj=None): return request.user.is_superuser
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser and not (obj and obj.deals.exists())
+
+    @admin.display(description="已用次數")
+    def used(self, obj): return obj.deals.count()
 
 
 # ================================================================ login security

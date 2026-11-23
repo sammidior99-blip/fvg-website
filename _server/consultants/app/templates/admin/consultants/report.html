@@ -17,11 +17,12 @@
 </style>
 <div class="fv-rep">
   <p class="tabs">{% for k, v in periods %}<a href="?p={{ k }}" class="{% if k == p %}on{% endif %}">{{ v }}</a>{% endfor %}<a href="?p={{ p }}&amp;export=xlsx" style="float:right">⬇ 匯出 Excel</a></p>
-  <p class="muted">按「報備時間」計算。成交金額只計「已簽約」嘅客戶。保護期：最後跟進後 {{ protect_days }} 日；已簽約永久保護。</p>
+  <p class="muted">報備、進度同成交率按「報備時間」計；成交筆數同成交金額按每筆成交嘅「成交日期」計（同一客戶可以有幾筆成交，例如新簽約、續約、加購）。保護期：最後跟進後 {{ protect_days }} 日；已簽約永久保護。</p>
   <div class="big">
     <div>報備客戶<b>{{ total.total }}</b></div>
     <div>已簽約<b>{{ total.signed }}</b></div>
     <div>成交率<b>{{ total.rate }}</b></div>
+    <div>成交筆數<b>{{ total.deals }}</b></div>
     <div>成交金額<b style="font-size:18px">{{ total.amount_text }}</b></div>
     <div>保護中<b>{{ total.protected }}</b></div>
     <div>今日或之前要跟進<b>{{ total.due }}</b></div>
@@ -29,6 +30,9 @@
   {% if is_boss %}<h2>按顧問</h2>{% include "admin/consultants/report_table.html" with groups=by_consultant %}{% endif %}
   <h2>按合作方式</h2>{% include "admin/consultants/report_table.html" with groups=by_coop %}
   {% if by_partner %}<h2>按合作方名稱</h2>{% include "admin/consultants/report_table.html" with groups=by_partner %}{% endif %}
+  <h2>按成交類型</h2>{% include "admin/consultants/report_deals.html" with groups=by_kind %}
+  <h2>按活動</h2>{% include "admin/consultants/report_deals.html" with groups=by_event %}
+  <h2>按產品</h2>{% include "admin/consultants/report_deals.html" with groups=by_product %}
   <p class="muted" style="margin-top:20px">想睇個別客戶：<a href="{% url 'admin:consultants_referral_changelist' %}">客戶報備名單</a></p>
 </div>
 {% endblock %}

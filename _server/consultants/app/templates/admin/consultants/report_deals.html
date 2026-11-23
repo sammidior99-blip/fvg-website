@@ -1,0 +1,5 @@
+<div class="fv-scroll"><table>
+<thead><tr><th></th><th>成交筆數</th><th>客戶數</th><th>成交金額</th></tr></thead>
+<tbody>{% for name, s in groups %}<tr><td>{{ name }}</td><td>{{ s.deals }}</td><td>{{ s.clients }}</td><td>{{ s.amount_text }}</td></tr>
+{% empty %}<tr><td colspan="4" class="muted">呢段期間未有成交</td></tr>{% endfor %}</tbody>
+</table></div>
