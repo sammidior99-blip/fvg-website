@@ -16,6 +16,15 @@ class ConsultantsConfig(AppConfig):
         from .zhs import convert_app
         convert_app("pages")  # 咨询查询 etc. of the original website app: Simplified Chinese labels in the 后台
 
+        from django.db.models.signals import post_migrate
+
+        def update_group(sender, **kw):
+            """After install.sh's migrate: give the existing 销售顾问 group any new permissions (e.g. 成交记录)."""
+            from django.contrib.auth.models import Group
+            from .admin import GROUP, sync_group
+            if Group.objects.filter(name=GROUP).exists(): sync_group()
+        post_migrate.connect(update_group, sender=self, weak=False, dispatch_uid="fvg-consultant-group")
+
         def remember(sender, instance, created, **kw):
             """A new website booking form: register the student automatically (and credit the consultant whose link was used)."""
             if not created: return

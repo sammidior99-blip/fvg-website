@@ -18,7 +18,7 @@ def build():
     for c in people.values():
         if c.parent_id in people and c.parent_id != c.pk: kids[c.parent_id].append(c)
     leads = defaultdict(list)           # consultant pk (or None) -> their clients
-    for r in Referral.objects.exclude(status="released").order_by("-created_at"):
+    for r in Referral.objects.exclude(status="released").prefetch_related("deals").order_by("-created_at"):
         leads[r.consultant_id].append(r)
     from_client = {}                    # referral pk -> the consultant this client became (推荐新顾问 with 从我的客户中选择)
     became = {}                         # consultant pk -> the client record they came from
@@ -37,7 +37,8 @@ def build():
         late = (today - r.next_date).days if r.next_date and r.status not in ("signed", "closed") else None
         nxt = "" if late is None else format_html(' · <span style="color:{}">下次跟进 {}{}</span>',
             "#c62828" if late > 0 else "#b26a00" if late == 0 else "inherit", f"{r.next_date:%m-%d}", f"（逾期 {late} 天）" if late > 0 else "（今天）" if late == 0 else "")
-        deal = format_html(" · {}", f"{r.currency} {r.amount:,.0f}") if r.status == "signed" and r.amount else ""
+        t = r.deal_totals()
+        deal = format_html(" · {}", r.deal_total_text()) if t else ""
         line = format_html('<span class="fvt-ico">●</span><a href="{}">{}</a> <span class="fvt-m">{}{}</span> '
                            '<span class="fvt-st" style="background:{}">{}</span>{}{}',
                            reverse("admin:consultants_referral_change", args=[r.pk]), r.student_name or r.parent_name or "客户",

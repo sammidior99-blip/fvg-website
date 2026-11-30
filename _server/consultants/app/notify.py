@@ -67,7 +67,7 @@ def _lead_rows(r):
             ("合作方式", r.get_coop_type_display() + (f"：{r.coop_name}" if r.coop_name else "")),
             ("报备顾问", f"{r.consultant.name_zh}（{r.consultant.code}）" if r.consultant else "未分派"),
             ("进度", r.get_status_display()),
-            ("备注", r.notes[-600:]),
+            ("跟进记录", r.notes_text(last=5)[-600:]),
             ("后台", mark_safe(f'<a href="{escape(lead_url(r))}">打开这个报备</a>'))]
 
 
