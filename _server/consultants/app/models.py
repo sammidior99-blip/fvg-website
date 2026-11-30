@@ -2,6 +2,7 @@ from django.conf import settings
 from django.core.files.storage import FileSystemStorage
 from django.core.validators import RegexValidator, FileExtensionValidator
 from django.db import models
+from django.utils import timezone
 
 # Photos and WeChat QR codes live outside the code folder and are served by nginx at /consultant-media/
 media = FileSystemStorage(location=getattr(settings, "CONSULTANT_MEDIA_ROOT", "/var/www/consultant-media"),
@@ -125,13 +126,9 @@ class Referral(models.Model):
     # follow-up
     status = models.CharField("进度", max_length=10, choices=STATUS, default="new")
     next_date = models.DateField("下次跟进日期", null=True, blank=True)
-    notes = models.TextField("跟进备注", blank=True, help_text="例如：已 WhatsApp 联系，家长想了解英国本科，约了下周三见面。")
+    # follow-up notes: see FollowUp (跟进记录), one entry per follow-up
     last_activity = models.DateTimeField("最后跟进", null=True, blank=True)
-    # deal
-    signed_date = models.DateField("签约日期", null=True, blank=True)
-    product = models.CharField("签约产品", max_length=10, choices=PRODUCTS, blank=True)
-    amount = models.DecimalField("合约金额", max_digits=12, decimal_places=2, null=True, blank=True)
-    currency = models.CharField("货币", max_length=3, choices=CURRENCY, default="HKD")
+    # deals: see Deal (成交记录), one row per deal
     created_at = models.DateTimeField("报备时间", auto_now_add=True)
     updated_at = models.DateTimeField("最后更新", auto_now=True)
 
@@ -161,6 +158,85 @@ class Referral(models.Model):
         from django.utils import timezone
         u = self.protected_until()
         return u == "permanent" or (u is not None and u >= (today or timezone.localdate()))
+
+
+    def notes_text(self, last=None):
+        """The follow-up entries as plain text, oldest first (last=n: only the newest n)."""
+        if not self.pk: return ""
+        rows = list(self.followups.all())
+        if last: rows = rows[-last:]
+        return "\n".join(str(f) for f in rows)
+
+    def deal_totals(self):
+        """{currency: total} of all this client's deals."""
+        t = {}
+        for d in self.deals.all():
+            if d.amount is not None: t[d.currency] = t.get(d.currency, 0) + d.amount
+        return t
+
+    def deal_total_text(self):
+        return money_text(self.deal_totals())
+
+
+def money_text(totals):
+    """{"HKD": 50000, "CNY": 8000} -> "CNY 8,000、HKD 50,000"."""
+    return "、".join(f"{c} {v:,.0f}" for c, v in sorted(totals.items()) if v) or "—"
+
+
+class DealType(models.Model):
+    """成交类型 (新签约、续约、加购...). The company can add more in the admin."""
+    name = models.CharField("名称", max_length=40, unique=True)
+    order = models.PositiveSmallIntegerField("排序", default=10, help_text="数字小的排前面")
+    active = models.BooleanField("使用中", default=True, help_text="不再使用时取消勾选；旧记录会保留。")
+
+    class Meta:
+        verbose_name = verbose_name_plural = "成交类型"
+        ordering = ["order", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+DEFAULT_DEAL_TYPES = ["新签约", "续约", "加购", "升级", "其他"]
+
+
+class Deal(models.Model):
+    """One deal (成交) of a client. A client can have several: first contract, renewal, add-on..."""
+    referral = models.ForeignKey(Referral, verbose_name="客户报备", on_delete=models.CASCADE, related_name="deals")
+    kind = models.ForeignKey(DealType, verbose_name="成交类型", on_delete=models.PROTECT, related_name="deals")
+    date = models.DateField("成交日期")
+    product = models.CharField("产品", max_length=10, choices=PRODUCTS, blank=True)
+    event = models.CharField("活动名称", max_length=150, blank=True, help_text="例如哪个讲座或推广带来这单生意；可留空")
+    amount = models.DecimalField("金额", max_digits=12, decimal_places=2, null=True, blank=True)
+    currency = models.CharField("货币", max_length=3, choices=CURRENCY, default="HKD")
+    created_at = models.DateTimeField("录入时间", auto_now_add=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "成交记录"
+        ordering = ["date", "pk"]
+
+    def __str__(self):
+        amount = f"{self.currency} {self.amount:,.0f}" if self.amount is not None else "金额未填"
+        bits = [f"{self.date:%Y-%m-%d}" if self.date else "", str(self.kind) if self.kind_id else "",
+                self.get_product_display() if self.product else "", amount, f"活动：{self.event}" if self.event else ""]
+        return " · ".join(b for b in bits if b)
+
+
+class FollowUp(models.Model):
+    """One follow-up note (跟进记录) of a client: who wrote it and when. Entries are never edited, only added;
+    the company can delete one. System events (assignment, release, a new website enquiry) are added here too."""
+    referral = models.ForeignKey(Referral, verbose_name="客户报备", on_delete=models.CASCADE, related_name="followups")
+    at = models.DateTimeField("时间", default=timezone.now, db_index=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name="账号", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    author = models.CharField("记录人", max_length=150, blank=True)
+    text = models.TextField("跟进内容", help_text="例如：已 WhatsApp 联系，家长想了解英国本科，约了下周三见面。")
+
+    class Meta:
+        verbose_name = verbose_name_plural = "跟进记录"
+        ordering = ["at", "pk"]
+
+    def __str__(self):
+        return f"[{timezone.localtime(self.at):%Y-%m-%d %H:%M} {self.author or '—'}] {self.text}"
 
 
 class LeadReport(Referral):

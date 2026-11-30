@@ -17,11 +17,12 @@
 </style>
 <div class="fv-rep">
   <p class="tabs">{% for k, v in periods %}<a href="?p={{ k }}" class="{% if k == p %}on{% endif %}">{{ v }}</a>{% endfor %}<a href="?p={{ p }}&amp;export=xlsx" style="float:right">⬇ 导出 Excel</a></p>
-  <p class="muted">按“报备时间”计算。成交金额只计“已签约”的客户。保护期：最后跟进后 {{ protect_days }} 日；已签约永久保护。</p>
+  <p class="muted">报备、进度和成交率按“报备时间”计；成交笔数和成交金额按每笔成交的“成交日期”计（同一客户可以有多笔成交，例如新签约、续约、加购）。保护期：最后跟进后 {{ protect_days }} 日；已签约永久保护。</p>
   <div class="big">
     <div>报备客户<b>{{ total.total }}</b></div>
     <div>已签约<b>{{ total.signed }}</b></div>
     <div>成交率<b>{{ total.rate }}</b></div>
+    <div>成交笔数<b>{{ total.deals }}</b></div>
     <div>成交金额<b style="font-size:18px">{{ total.amount_text }}</b></div>
     <div>保护中<b>{{ total.protected }}</b></div>
     <div>今日或之前要跟进<b>{{ total.due }}</b></div>
@@ -29,6 +30,9 @@
   {% if is_boss %}<h2>按顾问</h2>{% include "admin/consultants/report_table.html" with groups=by_consultant %}{% endif %}
   <h2>按合作方式</h2>{% include "admin/consultants/report_table.html" with groups=by_coop %}
   {% if by_partner %}<h2>按合作方名称</h2>{% include "admin/consultants/report_table.html" with groups=by_partner %}{% endif %}
+  <h2>按成交类型</h2>{% include "admin/consultants/report_deals.html" with groups=by_kind %}
+  <h2>按活动</h2>{% include "admin/consultants/report_deals.html" with groups=by_event %}
+  <h2>按产品</h2>{% include "admin/consultants/report_deals.html" with groups=by_product %}
   <p class="muted" style="margin-top:20px">查看个别客户：<a href="{% url 'admin:consultants_referral_changelist' %}">客户报备列表</a></p>
 </div>
 {% endblock %}
