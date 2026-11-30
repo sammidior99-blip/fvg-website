@@ -917,3 +917,82 @@ def _get_app_list(request, app_label=None):
 
 
 admin.site.get_app_list = _get_app_list
+
+
+# ================================================================ 首页 (工作台): shortcuts + today's numbers on /admin/
+HOME_TILES = {  # object_name -> (icon, one-line description); the order here is the order on the page
+    "Referral": ("👥", "录入新客户、记录跟进"),
+    "LeadReport": ("📊", "报备、签约和成交金额"),
+    "Message": ("💬", "向公司请示，查看回复"),
+    "Application": ("🤝", "推荐新人加入团队"),
+    "TeamTree": ("🌳", "顾问、客户与推荐关系"),
+    "Consultant": ("🪪", "顾问资料、链接和二维码"),
+    "ReferralLog": ("🕘", "客户资料的每次修改"),
+}
+
+
+def home_numbers(request):
+    """The four numbers at the top of the home page, counted over the clients this user can see."""
+    from django.urls import reverse
+    from django.utils import timezone
+    t = timezone.localdate()
+    ma = admin.site._registry.get(Referral)
+    if ma is None or not ma.has_view_permission(request): return None
+    qs = ma.get_queryset(request)
+    open_ = qs.exclude(status__in=["signed", "closed", "released"])
+    month = t.replace(day=1)
+    url = reverse("admin:consultants_referral_changelist")
+    return [
+        {"label": "今天要跟进", "n": open_.filter(next_date=t).count(), "url": url + "?due=today", "tone": "gold"},
+        {"label": "已逾期", "n": open_.filter(next_date__lt=t).count(), "url": url + "?due=overdue", "tone": "red"},
+        {"label": "本月新报备", "n": qs.filter(created_at__date__gte=month).count(), "url": url, "tone": "blue"},
+        {"label": "本月签约", "n": qs.filter(status="signed", signed_date__gte=month).count(), "url": url + "?status__exact=signed", "tone": "green"},
+    ]
+
+
+def home_tiles(app_list):
+    tiles, rest = [], []
+    for app in app_list:
+        for m in app.get("models", []):
+            url = m.get("admin_url") or m.get("add_url")
+            if not url: continue
+            spec = HOME_TILES.get(m.get("object_name")) if app.get("app_label") == "consultants" else None
+            if spec:
+                tiles.append({"name": m["name"], "url": url, "icon": spec[0], "desc": spec[1],
+                              "add_url": m.get("add_url") if m.get("object_name") == "Referral" else None,
+                              "order": list(HOME_TILES).index(m["object_name"])})
+            else:
+                rest.append({"name": m["name"], "url": url, "app": app.get("name", "")})
+    tiles.sort(key=lambda x: x["order"])
+    return tiles, rest
+
+
+_app_list_unordered = admin.site.get_app_list
+
+
+def _app_list_ordered(request, app_label=None):
+    """销售顾问 pages in the order of HOME_TILES (most used first) in the menu and on the home page."""
+    app_list = _app_list_unordered(request, app_label)
+    order = list(HOME_TILES)
+    for app in app_list:
+        if app.get("app_label") == "consultants":
+            app["models"].sort(key=lambda m: order.index(m["object_name"]) if m.get("object_name") in order else len(order))
+    return app_list
+
+
+admin.site.get_app_list = _app_list_ordered
+_site_index = admin.site.index
+
+
+def _index(request, extra_context=None):
+    ctx = dict(extra_context or {})
+    try:
+        tiles, rest = home_tiles(admin.site.get_app_list(request))
+        ctx.update(fv_numbers=home_numbers(request), fv_tiles=tiles, fv_rest=rest, fv_me=own(request))
+    except Exception:  # the home page must always open, even if a number cannot be counted
+        import logging
+        logging.getLogger(__name__).exception("home page numbers")
+    return _site_index(request, ctx)
+
+
+admin.site.index = _index

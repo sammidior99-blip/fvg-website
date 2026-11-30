@@ -9,6 +9,8 @@ BLOCKS = {
         "INSTALLED_APPS = list(INSTALLED_APPS) + ['consultants']\n"
         "MIDDLEWARE = list(MIDDLEWARE) + ['consultants.middleware.ConsultantMiddleware', 'consultants.middleware.TwoFactorMiddleware']\n"
         "CONSULTANT_MEDIA_ROOT = '/var/www/consultant-media'\n"
+        "import os as _fvg_os  # 后台外观 (consultants/theme): looked up before Django's own admin pages\n"
+        "TEMPLATES[0]['DIRS'] = [_fvg_os.path.join(_fvg_os.path.dirname(_fvg_os.path.dirname(_fvg_os.path.abspath(__file__))), 'consultants', 'theme')] + list(TEMPLATES[0].get('DIRS') or [])\n"
         "DATA_UPLOAD_MAX_MEMORY_SIZE = max(globals().get('DATA_UPLOAD_MAX_MEMORY_SIZE') or 0, 5 * 1024 * 1024)\n"
         "try:  # SMTP + notification addresses from /etc/fvg-mail.env (setup-mail.sh)\n"
         "    from consultants.mailconf import load as _fvg_mail\n"

@@ -1,0 +1,75 @@
+{% extends "admin/base_site.html" %}
+{% comment %}首页 (工作台): today's numbers, big shortcuts to the main pages, then every other page in a short list.{% endcomment %}
+{% block bodyclass %}{{ block.super }} dashboard fv-home{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block content_title %}{% endblock %}
+{% block coltype %}colM{% endblock %}
+{% block fv_extrastyle %}
+.fv-home #content{max-width:1080px;margin:0 auto}
+.fv-hello{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0 18px}
+.fv-hello h1{margin:0!important}
+.fv-hello p{margin:4px 0 0;color:var(--body-quiet-color)}
+.fv-hello a.button,.fv-rest a,.fv-tile,.fv-num{text-decoration:none!important}
+.fv-hello .button{background:var(--fv-gold);color:#0F2340!important;font-weight:600;border-radius:999px;padding:10px 18px;text-decoration:none}
+.fv-nums{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}
+.fv-num{display:block;background:var(--body-bg);border:1px solid var(--fv-line);border-radius:14px;padding:14px 16px;text-decoration:none!important;color:var(--body-fg)!important;border-top:4px solid #8FB8EE}
+.fv-num b{display:block;font-size:30px;line-height:1.1;margin-top:6px;color:var(--body-loud-color);font-weight:700}
+.fv-num span{font-size:13px;color:var(--body-quiet-color)}
+.fv-num.gold{border-top-color:var(--fv-gold)} .fv-num.red{border-top-color:#D9534F} .fv-num.green{border-top-color:#3BA55C} .fv-num.blue{border-top-color:#4A7CC2}
+.fv-num.red.hot b{color:#C0392B}
+.fv-num:hover{box-shadow:0 4px 14px rgba(15,35,64,.10)}
+.fv-sec{font-size:14px;color:var(--body-quiet-color);font-weight:600;margin:0 0 10px}
+.fv-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:26px}
+.fv-tile{display:flex;gap:14px;align-items:flex-start;background:var(--body-bg);border:1px solid var(--fv-line);border-radius:14px;padding:16px;text-decoration:none!important;color:var(--body-fg)!important;transition:box-shadow .15s,transform .15s}
+.fv-tile:hover{box-shadow:0 6px 18px rgba(15,35,64,.10);transform:translateY(-1px)}
+.fv-tile .ic{flex:0 0 44px;height:44px;border-radius:12px;background:var(--fv-gold-soft);display:flex;align-items:center;justify-content:center;font-size:22px}
+.fv-tile b{display:block;font-size:16px;color:var(--body-loud-color);margin-bottom:3px}
+.fv-tile span{font-size:13px;color:var(--body-quiet-color)}
+.fv-rest{background:var(--body-bg);border:1px solid var(--fv-line);border-radius:14px;padding:6px 0;columns:2;column-gap:0}
+.fv-rest a{display:flex;justify-content:space-between;padding:10px 16px;text-decoration:none;break-inside:avoid;color:var(--body-fg)}
+.fv-rest a:hover{background:var(--darkened-bg)}
+.fv-rest a small{color:var(--body-quiet-color)}
+@media (max-width:900px){.fv-tiles{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:767px){
+  .fv-nums{grid-template-columns:repeat(2,1fr);gap:10px}
+  .fv-num{padding:12px 14px}.fv-num b{font-size:26px}
+  .fv-tiles{grid-template-columns:1fr;gap:10px}
+  .fv-tile{padding:14px}
+  .fv-rest{columns:1}
+  .fv-hello a.button,.fv-rest a,.fv-tile,.fv-num{text-decoration:none!important}
+.fv-hello .button{width:100%;text-align:center}
+}
+{% endblock %}
+{% block content %}
+<div class="fv-hello">
+  <div>
+    <h1>{% if fv_me %}{{ fv_me.name_zh }}，你好{% else %}你好，{{ user.get_short_name|default:user.get_username }}{% endif %}</h1>
+    <p>{% now "Y年n月j日" %} · 今天的工作从这里开始</p>
+  </div>
+  {% for t in fv_tiles %}{% if t.add_url %}<a class="button" href="{{ t.add_url }}">＋ 录入新客户</a>{% endif %}{% endfor %}
+</div>
+
+{% if fv_numbers %}
+<div class="fv-nums">
+  {% for x in fv_numbers %}<a class="fv-num {{ x.tone }}{% if x.n %} hot{% endif %}" href="{{ x.url }}"><span>{{ x.label }}</span><b>{{ x.n }}</b></a>{% endfor %}
+</div>
+{% endif %}
+
+{% if fv_tiles %}
+<p class="fv-sec">常用功能</p>
+<div class="fv-tiles">
+  {% for t in fv_tiles %}<a class="fv-tile" href="{{ t.url }}"><div class="ic">{{ t.icon }}</div><div><b>{{ t.name }}</b><span>{{ t.desc }}</span></div></a>{% endfor %}
+</div>
+{% endif %}
+
+{% if fv_rest %}
+<p class="fv-sec">其他</p>
+<div class="fv-rest">{% for r in fv_rest %}<a href="{{ r.url }}">{{ r.name }} <small>{{ r.app }}</small></a>{% endfor %}</div>
+{% endif %}
+
+{% if not fv_tiles and not fv_rest %}
+<div class="app-list">{% include "admin/app_list.html" with app_list=app_list show_changelinks=True %}</div>
+{% endif %}
+{% endblock %}
+{% block sidebar %}{% endblock %}

@@ -1,0 +1,228 @@
+{% extends "admin/base.html" %}
+{% comment %}
+后台外观 (all /admin pages): company colours and logo, cards instead of plain tables, larger touch targets,
+and on phones every list becomes a list of cards (fv-admin.js below adds the column names to each cell).
+Only looks change here: no page, field or permission is added or removed.
+{% endcomment %}
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:"管理后台" }}{% endblock %}
+
+{% block responsive %}{{ block.super }}
+<link rel="icon" href="/images/favicon-fvg.png">
+<meta name="theme-color" content="#0F2340">
+<style>
+:root, html[data-theme="light"]{
+  --fv-navy:#0F2340; --fv-navy-2:#1D3A63; --fv-gold:#E2B13C; --fv-gold-soft:#FBF3DF; --fv-bg:#F4F6F9; --fv-line:#E1E6EE; --fv-muted:#5B6B82;
+  --primary:#0F2340; --secondary:#1D3A63; --accent:#E2B13C; --primary-fg:#fff;
+  --body-fg:#1B2B44; --body-bg:#fff; --body-quiet-color:#5B6B82; --body-loud-color:#0B1A30;
+  --header-color:#fff; --header-branding-color:#fff; --header-bg:#0F2340; --header-link-color:#fff;
+  --breadcrumbs-fg:#5B6B82; --breadcrumbs-link-fg:#1D3A63; --breadcrumbs-bg:transparent;
+  --link-fg:#1D4E89; --link-hover-color:#0F2340; --link-selected-fg:#0F2340;
+  --hairline-color:#E1E6EE; --border-color:#D5DDEA; --darkened-bg:#F4F6F9; --selected-bg:#FBF3DF; --selected-row:#FFF8E6;
+  --button-fg:#fff; --button-bg:#0F2340; --button-hover-bg:#1D3A63;
+  --default-button-bg:#E2B13C; --default-button-hover-bg:#cf9e2a; --close-button-bg:#8A97AB; --close-button-hover-bg:#5B6B82;
+  --object-tools-bg:#0F2340; --object-tools-hover-bg:#1D3A63;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --fv-bg:#0B1424; --fv-line:#22324c; --fv-muted:#9AA8BD; --fv-gold-soft:#2a2414;
+  --primary:#1D3A63; --secondary:#1D3A63; --body-fg:#E6ECF5; --body-bg:#121E33; --body-quiet-color:#9AA8BD; --body-loud-color:#fff;
+  --header-bg:#0B1424; --breadcrumbs-fg:#9AA8BD; --breadcrumbs-link-fg:#E2B13C; --link-fg:#8FB8EE; --link-hover-color:#E2B13C; --link-selected-fg:#E2B13C;
+  --hairline-color:#22324c; --border-color:#2c3e5c; --darkened-bg:#0F1A2D; --selected-bg:#2a2414; --selected-row:#2a2414;
+  --button-bg:#2a4a78; --button-hover-bg:#355b92; --default-button-bg:#E2B13C; --object-tools-bg:#2a4a78;
+}}
+html[data-theme="dark"]{
+  --fv-bg:#0B1424; --fv-line:#22324c; --fv-muted:#9AA8BD; --fv-gold-soft:#2a2414;
+  --primary:#1D3A63; --secondary:#1D3A63; --body-fg:#E6ECF5; --body-bg:#121E33; --body-quiet-color:#9AA8BD; --body-loud-color:#fff;
+  --header-bg:#0B1424; --breadcrumbs-fg:#9AA8BD; --breadcrumbs-link-fg:#E2B13C; --link-fg:#8FB8EE; --link-hover-color:#E2B13C; --link-selected-fg:#E2B13C;
+  --hairline-color:#22324c; --border-color:#2c3e5c; --darkened-bg:#0F1A2D; --selected-bg:#2a2414; --selected-row:#2a2414;
+  --button-bg:#2a4a78; --button-hover-bg:#355b92; --default-button-bg:#E2B13C; --object-tools-bg:#2a4a78;
+}
+body{background:var(--fv-bg);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","PingFang TC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;font-size:15px}
+#container{background:var(--fv-bg)}
+/* header */
+#header{padding:10px 28px;min-height:56px;box-shadow:0 1px 0 rgba(255,255,255,.06),0 2px 10px rgba(15,35,64,.18);border-bottom:3px solid var(--fv-gold)}
+#branding #site-name{font-size:18px;font-weight:600;letter-spacing:.5px}
+#branding #site-name a{display:flex;align-items:center;gap:10px;color:#fff}
+#branding #site-name img{width:34px;height:34px;border-radius:50%;background:#fff;padding:1px}
+#branding #site-name small{font-weight:400;color:var(--fv-gold);font-size:13px;margin-left:2px}
+#user-tools a,#user-tools button{text-decoration:none}
+#user-tools{font-size:13px;letter-spacing:0;text-transform:none}
+#user-tools strong{color:var(--fv-gold);font-weight:600;text-transform:none}
+#user-tools a{border-bottom:none;padding:5px 9px;border-radius:999px;background:rgba(255,255,255,.08)}
+#user-tools a:hover,#user-tools a:focus{background:rgba(255,255,255,.18);text-decoration:none}
+#logout-form button{border-bottom:none;padding:5px 9px;border-radius:999px;background:rgba(255,255,255,.08);text-transform:none;font-size:13px}
+/* main menu under the header (replaces the left-hand sidebar) */
+#header{flex-wrap:wrap;flex-shrink:0;align-content:flex-start}
+.fv-nav{flex-basis:100%;display:flex;gap:4px;overflow-x:auto;margin:8px -6px -4px;padding-bottom:2px;scrollbar-width:none}
+.fv-nav::-webkit-scrollbar{display:none}
+.fv-nav a{flex:0 0 auto;color:#C9D3E3!important;text-decoration:none!important;font-size:14px;padding:7px 12px;border-radius:8px 8px 0 0;white-space:nowrap}
+.fv-nav a:hover{color:#fff!important;background:rgba(255,255,255,.08)}
+.fv-nav a.on{color:#0F2340!important;background:var(--fv-gold);font-weight:600}
+#header{padding-bottom:0}
+/* breadcrumbs */
+div.breadcrumbs{padding:14px 28px 0;font-size:13px}
+div.breadcrumbs a{color:var(--breadcrumbs-link-fg)}
+/* page body */
+#content{padding:16px 28px 32px}
+#content h1{font-size:22px;font-weight:600;color:var(--body-loud-color);margin:6px 0 16px}
+.main > #nav-sidebar{background:var(--body-bg);border-right:1px solid var(--fv-line)}
+#nav-sidebar .module caption,#nav-sidebar .module th{font-size:14px}
+#nav-sidebar .current-model{background:var(--fv-gold-soft)}
+#nav-sidebar .module caption a{color:var(--body-quiet-color)!important}
+.module,#changelist .changelist-form-container,#changelist-filter,fieldset.module,.inline-group{background:var(--body-bg);border:1px solid var(--fv-line);border-radius:12px;box-shadow:0 1px 2px rgba(15,35,64,.04)}
+.module{overflow:hidden}
+.module h2,.module caption,.inline-group h2{background:var(--body-bg);color:var(--body-loud-color);font-size:15px;font-weight:600;padding:12px 14px;border-bottom:1px solid var(--fv-line);text-transform:none;letter-spacing:0}
+.module caption a.section,.module h2 a{color:var(--body-loud-color)}
+fieldset.module h2{background:var(--darkened-bg)}
+fieldset.module{padding:0;border-top:1px solid var(--fv-line)}
+fieldset.module .form-row{padding:12px 14px}
+fieldset.module .form-row:last-child{border-bottom:none}
+/* buttons + inputs */
+.button,input[type=submit],input[type=button],.submit-row input,a.button,button{border-radius:8px;padding:9px 16px;font-size:14px}
+.submit-row{background:var(--body-bg);border:1px solid var(--fv-line);border-radius:12px;padding:12px 14px}
+.submit-row a.deletelink{border-radius:8px;height:auto;padding:9px 16px}
+input[type=text],input[type=password],input[type=email],input[type=url],input[type=number],input[type=tel],textarea,select,.vTextField{border-radius:8px;border:1px solid var(--border-color);padding:8px 10px;font-size:15px}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--fv-gold);outline-offset:0;border-color:var(--fv-gold)}
+.object-tools a:link,.object-tools a:visited{border-radius:999px;padding:8px 16px;font-size:13px;text-transform:none;letter-spacing:0}
+/* change lists */
+#changelist .changelist-form-container{padding:0;min-width:0}
+#changelist .results{overflow-x:auto}
+#result_list td.field-phone,#result_list td.field-reg_date,#result_list td.field-next_col{white-space:nowrap}
+#changelist #toolbar{background:var(--body-bg);border-bottom:1px solid var(--fv-line);padding:12px 14px;margin:0}
+#changelist #toolbar form input[type=text]{border-radius:999px;padding:8px 14px;min-width:260px}
+#changelist #toolbar form input[type=submit]{border-radius:999px}
+#changelist .actions{background:var(--darkened-bg);border-bottom:1px solid var(--fv-line);padding:10px 14px;margin:0}
+#changelist table thead th{background:var(--darkened-bg);color:var(--body-quiet-color);font-size:12.5px;font-weight:600;text-transform:none;border-bottom:1px solid var(--fv-line)}
+#changelist table tbody td,#changelist table tbody th{padding:11px 10px;border-bottom:1px solid var(--fv-line);vertical-align:middle;font-size:14px}
+#changelist table tbody tr:hover{background:var(--darkened-bg)}
+#result_list tbody tr:nth-child(even){background:transparent}
+#changelist .paginator{border-top:none;padding:12px 14px;background:var(--body-bg)}
+#changelist-filter{overflow:hidden}
+#changelist-filter h2{background:var(--body-bg);color:var(--body-loud-color);font-size:15px;font-weight:600;border-bottom:1px solid var(--fv-line);padding:12px 14px;text-transform:none;letter-spacing:0}
+#changelist-filter h3{font-size:13px;color:var(--body-quiet-color);margin:14px 14px 6px}
+#changelist-filter ul{border-bottom:none;padding:0 8px 6px 8px;margin:0}
+#changelist-filter li{border-radius:8px;padding:5px 8px;list-style:none;margin:0}
+#changelist-filter li.selected{background:var(--fv-gold-soft);border-left:3px solid var(--fv-gold);padding-left:6px}
+#changelist-filter li.selected a{color:var(--body-loud-color);font-weight:600}
+#changelist-filter details{border-bottom:1px solid var(--fv-line);margin:0}
+#changelist-filter details summary{font-size:13px;color:var(--body-quiet-color);padding:10px 14px;margin:0}
+.xfull .xfull,.xfull{width:auto}
+.toplinks{padding:0 0 0 4px}
+p.date-hierarchy-wrap, .xfull{background:transparent}
+/* status labels (fv-admin.js) */
+.fv-badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:600;white-space:nowrap;background:#EEF2F7;color:#334766}
+.fv-badge[data-s="新报备"]{background:#E5EEFC;color:#1D4E89}
+.fv-badge[data-s="已联系"]{background:#E6F4F1;color:#196B5B}
+.fv-badge[data-s="已安排会谈"]{background:#F1EAFB;color:#5B3C99}
+.fv-badge[data-s="已提交方案"]{background:#FFF1DC;color:#93591A}
+.fv-badge[data-s="已签约"]{background:#E3F5E5;color:#1E7B32}
+.fv-badge[data-s="暂不跟进"]{background:#EEF0F3;color:#69768A}
+.fv-badge[data-s^="已释放"]{background:#FCE8E8;color:#A33434}
+.fv-badge[data-s="待处理"],.fv-badge[data-s="未读"],.fv-badge[data-s="待审批"]{background:#FFF1DC;color:#93591A}
+/* messages */
+ul.messagelist li{border-radius:10px;margin:0 28px 8px;font-size:14px}
+/* login page */
+body.login{background:linear-gradient(160deg,#0F2340 0%,#1D3A63 60%,#0F2340 100%);min-height:100vh}
+body.login #container{background:var(--body-bg);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.35);border:none;overflow:hidden;margin-top:9vh;max-width:400px;width:calc(100% - 32px)}
+body.login #header{padding:22px 24px 18px;justify-content:center;border-bottom:3px solid var(--fv-gold)}
+body.login #branding #site-name a{flex-direction:column;text-align:center;gap:8px}
+body.login #branding #site-name img{width:64px;height:64px}
+body.login #content{padding:20px 26px 26px}
+body.login .theme-toggle{position:absolute;top:12px;right:12px}
+body.login #header{position:relative}
+body.login .submit-row{border:none;padding:8px 0 0;background:transparent}
+body.login .submit-row input{width:100%;padding:12px;font-size:16px;background:var(--fv-navy)}
+body.login .form-row input{width:100%;padding:11px 12px;font-size:16px}
+/* phones */
+@media (max-width:767px){
+  body{font-size:15px}
+  #header{padding:10px 14px;flex-direction:row;flex-wrap:wrap;gap:6px;justify-content:space-between}
+  #branding #site-name{font-size:16px}
+  #branding #site-name small{display:none}
+  #branding{flex:1;min-width:0}
+  #branding #site-name a{gap:8px}
+  #branding #site-name img{width:30px;height:30px}
+  .fv-nav{margin:6px -14px 0;padding:0 8px}
+  .fv-nav a{font-size:13.5px;padding:7px 10px}
+  #user-tools{margin:0;font-size:12px;text-align:left;width:100%;white-space:nowrap;overflow-x:auto}
+  #user-tools a,#logout-form button{padding:4px 8px;font-size:12px}
+  div.breadcrumbs{padding:10px 14px 0!important;font-size:12.5px}
+  #content{padding:10px 12px 28px}
+  #content h1{font-size:19px;margin-bottom:12px}
+  ul.messagelist li{margin:0 12px 8px}
+  #changelist #toolbar form input[type=text]{min-width:0;width:100%}
+  #changelist #toolbar form #searchbar{flex:1}
+  #changelist .actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  #changelist .actions select{flex:1;min-width:0}
+  /* every list row becomes a card */
+  #result_list thead{display:none}
+  #result_list, #result_list tbody{display:block;width:100%}
+  #result_list tbody tr{display:block;position:relative;background:var(--body-bg)!important;border-bottom:8px solid var(--fv-bg);padding:10px 14px 8px 44px}
+  #result_list tbody td,#result_list tbody th{display:flex;gap:10px;padding:3px 0!important;border:none!important;font-size:14px;min-height:0;text-align:left!important;white-space:normal}
+  #result_list tbody td[data-label]::before,#result_list tbody th[data-label]::before{content:attr(data-label);flex:0 0 7.2em;color:var(--body-quiet-color);font-size:12.5px;padding-top:1px}
+  #result_list tbody td.action-checkbox{position:absolute;left:14px;top:12px;padding:0!important}
+  #result_list tbody td.action-checkbox::before{display:none}
+  #result_list tbody tr > .fv-first{font-size:16px;font-weight:600;padding-bottom:6px!important}
+  #result_list tbody tr > .fv-first::before{display:none}
+  #changelist-filter{margin:0 0 12px}
+  .fv-filter-toggle{display:flex!important}
+  #changelist-filter.fv-closed > :not(h2){display:none}
+  .object-tools{float:none;margin:0 0 10px}
+  .object-tools li{margin:0}
+  .object-tools a.addlink{display:block;text-align:center}
+}
+.fv-filter-toggle{display:none;align-items:center;justify-content:space-between;cursor:pointer}
+.fv-filter-toggle::after{content:"展开 ▾";font-weight:400;font-size:13px;color:var(--body-quiet-color)}
+#changelist-filter:not(.fv-closed) .fv-filter-toggle::after{content:"收起 ▴"}
+{% block fv_extrastyle %}{% endblock %}
+</style>
+{% endblock %}
+
+{% block branding %}
+<div id="site-name"><a href="{% url 'admin:index' %}"><img src="/images/logo-fvg.png" alt="">{{ site_header|default:"管理后台" }}</a></div>
+{% if user.is_anonymous %}{% include "admin/color_theme_toggle.html" %}{% endif %}
+{% endblock %}
+
+{% block nav-global %}{% if user.is_authenticated and available_apps %}
+<nav class="fv-nav" aria-label="主要功能"><a href="{% url 'admin:index' %}" class="{% if request.path == '/admin/' %}on{% endif %}">首页</a>{% for app in available_apps %}{% if app.app_label == "consultants" %}{% for m in app.models %}{% if m.admin_url %}<a href="{{ m.admin_url }}" class="{% if m.admin_url in request.path %}on{% endif %}">{{ m.name }}</a>{% endif %}{% endfor %}{% endif %}{% endfor %}</nav>
+{% endif %}{% endblock %}
+
+{% block extrahead %}{{ block.super }}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // phones: label every cell of a list with its column name, so each row can be shown as a card
+  var t = document.getElementById("result_list");
+  if (t) {
+    var heads = [].map.call(t.querySelectorAll("thead th"), function (th) { return th.textContent.trim(); });
+    [].forEach.call(t.querySelectorAll("tbody tr"), function (tr) {
+      var first = true;
+      [].forEach.call(tr.children, function (cell, i) {
+        if (cell.classList.contains("action-checkbox")) return;
+        if (first) { cell.classList.add("fv-first"); first = false; }
+        if (heads[i]) cell.setAttribute("data-label", heads[i]);
+      });
+    });
+  }
+  // phones: bring the current menu item into view
+  var on = document.querySelector(".fv-nav a.on");
+  if (on && on.scrollIntoView) on.parentNode.scrollLeft = on.offsetLeft - 16;
+  // coloured labels for 进度 / 状态
+  [].forEach.call(document.querySelectorAll("#result_list td.field-status, #result_list td.field-status_col"), function (td) {
+    var s = td.textContent.trim();
+    if (!s || td.querySelector("a,img")) return;
+    td.innerHTML = "";
+    var b = document.createElement("span"); b.className = "fv-badge"; b.setAttribute("data-s", s); b.textContent = s; td.appendChild(b);
+  });
+  // phones: the filter panel starts folded so the list is visible first
+  var f = document.getElementById("changelist-filter");
+  if (f) {
+    var h = f.querySelector("h2");
+    if (h) {
+      h.classList.add("fv-filter-toggle");
+      var active = f.querySelector("#changelist-filter-extra-actions, li.selected:not(:first-child)");
+      if (window.matchMedia("(max-width:767px)").matches && !active) f.classList.add("fv-closed");
+      h.addEventListener("click", function () { f.classList.toggle("fv-closed"); });
+    }
+  }
+});
+</script>
+{% endblock %}

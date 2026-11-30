@@ -40,6 +40,12 @@ class ConsultantsConfig(AppConfig):
         from django.contrib.auth.signals import user_logged_in, user_login_failed
         from .security import LockoutLoginForm, on_logged_in, on_login_failed
         admin.site.login_form = LockoutLoginForm
+        from django.contrib.admin import AdminSite
+        if admin.site.site_header == AdminSite.site_header:  # name in the 后台 header if the website did not set one
+            admin.site.site_header = "Firmament Voyage Global 管理后台"
+        if admin.site.site_title == AdminSite.site_title:
+            admin.site.site_title = "FVG 管理后台"
+        admin.site.enable_nav_sidebar = False  # the menu is a row under the header instead (theme/admin/base_site.html)
         user_login_failed.connect(on_login_failed, weak=False, dispatch_uid="fvg-login-failed")
         user_logged_in.connect(on_logged_in, weak=False, dispatch_uid="fvg-logged-in")
 
