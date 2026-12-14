@@ -106,43 +106,51 @@ def same_client(phone="", email=""):
 
 
 def from_survey(s):
-    """A questionnaire was submitted through consultant s.consultant's link. The client belongs to whoever's link they used FIRST:
-    - the client is already registered to a consultant: that stays (a later questionnaire via another link changes nothing);
-    - registered but nobody's yet (e.g. a website enquiry without a link): it now goes to this consultant;
-    - new client: registered to this consultant.
+    """A questionnaire was submitted through consultant s.consultant's link. The client belongs to the consultant whose
+    questionnaire they filled in FIRST - only questionnaires count (an earlier 客户报备 by hand does not):
+    - an earlier questionnaire of the same client (same phone or e-mail) exists: its consultant keeps the client;
+    - this is the client's first questionnaire: the client goes to this consultant, also if someone had registered them
+      by hand before (that record is moved over, with a note) - except a client already 已签约, which is left as it is.
     Sets s.referral / s.owner / s.first and returns the 客户报备."""
     from .models import Survey
     c = s.consultant
-    found = same_client(s.phone, s.email)
+    p, m = norm_phone(s.phone), norm_email(s.email)
+    if len(p) < 7: p = ""
+    earlier = [x for x in Survey.objects.exclude(pk=s.pk).select_related("consultant", "referral").order_by("created_at", "pk")
+               if (p and norm_phone(x.phone) == p) or (m and norm_email(x.email) == m)]
+    first = earlier[0] if earlier else None
+    owner = (first.consultant.current() if first.consultant else None) if first else c
+    owner = owner or c
     region_txt = s.regions_display()
     interest = " · ".join(x for x in (s.get_stage_display() if s.stage else "", region_txt) if x)[:200]
     who = f"{c.name_zh}（{c.code}）" if c else "未知链接"
-    owned = [r for r in found if r.consultant_id]
-    earlier = Survey.objects.filter(referral__in=found).exclude(pk=s.pk).exists() if found else False
-    if owned:
-        r = owned[0]
-        note(r, f"客户再次填写问卷（经 {who} 的链接）。归属不变，仍属 {r.consultant.name_zh}。")
-        r.save()
-        s.first = False
-    elif found:
-        r = found[0]
-        if c:
-            r.consultant, r.code, r.source, r.last_activity = c, c.code, "survey", timezone.now()
-        note(r, f"客户经 {who} 的问卷链接提交问卷。")
-        r.save()
-        s.first = not earlier
-    else:
-        r = Referral(consultant=c, code=c.code if c else "", source="survey",
+    found = same_client(s.phone, s.email)
+    r = first.referral if first and first.referral_id and first.referral.status != "released" else None
+    if r is None:
+        mine = [x for x in found if owner and x.consultant_id == owner.pk]
+        r = mine[0] if mine else (found[0] if found else None)
+    if r is None:
+        r = Referral(consultant=owner, code=owner.code if owner else "", source="survey",
                      student_name=s.name if s.role == "student" else "", parent_name=s.name if s.role == "parent" else "",
                      phone=s.phone, email=s.email, grade=s.grade, interest=interest,
-                     last_activity=timezone.now() if c else None)
+                     last_activity=timezone.now() if owner else None)
         note(r, f"客户经 {who} 的问卷链接提交问卷，已获赠升学指南。")
-        r.save()
-        s.first = True
+    elif first:
+        note(r, f"客户再次填写问卷（经 {who} 的链接）。以最早的问卷为准，归属 {owner.name_zh if owner else '—'}。")
+    else:
+        note(r, f"客户经 {who} 的问卷链接提交第一份问卷。")
+    if owner and r.consultant_id != owner.pk:
+        if r.pk and r.status == "signed":
+            note(r, f"（已签约，归属保持 {r.consultant.name_zh if r.consultant else '—'}，未按问卷改为 {owner.name_zh}，请公司确认。）")
+        else:
+            if r.pk:
+                note(r, f"按最早问卷，归属由 {r.consultant.name_zh if r.consultant else '未分派'} 改为 {owner.name_zh}。")
+            r.consultant, r.code, r.source, r.last_activity = owner, owner.code, "survey", timezone.now()
+    r.save()
     changed = []
     for f, v in (("phone", s.phone), ("email", s.email), ("grade", s.grade), ("interest", interest)):
         if v and not getattr(r, f): setattr(r, f, v); changed.append(f)
     if changed: r.save(update_fields=changed + ["updated_at"])
-    s.referral, s.owner = r, r.consultant
+    s.referral, s.owner, s.first = r, owner, first is None
     s.save(update_fields=["referral", "owner", "first"])
     return r

@@ -258,7 +258,7 @@ def new_survey(s, r):
                 ("意向阶段", s.get_stage_display() if s.stage else ""), ("意向地区", s.regions_display()),
                 ("经谁的链接", f"{s.consultant.name_zh}（{s.consultant.code}）" if s.consultant else "—")] + _lead_rows(r)
         if r.consultant and s.consultant and r.consultant_id != s.consultant_id:
-            intro = f"这位客户已属于 {r.consultant.name_zh}（较早报备／填写问卷），这次经 {s.consultant.name_zh} 的链接再次填写，归属不变。"
+            intro = f"这位客户已属于 {r.consultant.name_zh}（较早填写其问卷），这次经 {s.consultant.name_zh} 的链接再次填写，归属不变。"
         elif r.consultant:
             intro = f"客户经 {r.consultant.name_zh} 的问卷链接填写了问卷，已获赠升学指南，归属 {r.consultant.name_zh}。"
         else:
