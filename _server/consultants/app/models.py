@@ -90,7 +90,7 @@ class Consultant(models.Model):
 STATUS = [("new", "新报备"), ("contacted", "已联系"), ("meeting", "已安排会谈"), ("proposal", "已提交方案"),
           ("signed", "已签约"), ("closed", "暂不跟进"), ("released", "已释放（由他人重新报备）")]
 COOP = [("direct", "官网／直接客户"), ("channel", "渠道合作"), ("push", "客户推进"), ("referral", "客户推荐"), ("branch", "分公司")]
-SOURCE = [("website", "官网表格"), ("manual", "顾问录入"), ("link", "顾问链接"), ("assigned", "公司分派")]
+SOURCE = [("website", "官网表格"), ("manual", "顾问录入"), ("link", "顾问链接"), ("assigned", "公司分派"), ("survey", "问卷链接")]
 GENDER = [("M", "男"), ("F", "女")]
 PRODUCTS = [("ug", "本科升学全案"), ("pg", "研究生升学全案"), ("hs", "海外高中入学全案"), ("dual", "国内美高升学全案"),
             ("camp", "名校研学营"), ("research", "世界名校教授科研项目"), ("online", "线上美国高中"),
@@ -298,3 +298,72 @@ class TeamTree(Consultant):
     class Meta:
         proxy = True
         verbose_name = verbose_name_plural = "关系图"
+
+
+# ================================================================ 问卷链接 + 升学指南
+# The guide PDF is kept outside the public media folder, so it can only be downloaded after filling in the questionnaire.
+private = FileSystemStorage(location=getattr(settings, "CONSULTANT_PRIVATE_ROOT", "/var/www/consultant-private"))
+
+
+def private_storage():
+    return private
+
+
+class Guide(models.Model):
+    """升学指南: the PDF a client receives after filling in a consultant's questionnaire link. The company uploads it in the 后台;
+    the newest active one is sent."""
+    title = models.CharField("名称", max_length=100, default="升学指南")
+    pdf = models.FileField("PDF 文件", storage=private_storage, upload_to="guide/", validators=[FileExtensionValidator(["pdf"])],
+        help_text="客户填完问卷后可下载，并会收到电邮（如有填写邮箱）。上传新文件后，新提交的客户会收到新版本。")
+    active = models.BooleanField("使用中", default=True)
+    uploaded_at = models.DateTimeField("上传时间", auto_now=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "升学指南"
+        ordering = ["-uploaded_at"]
+
+    def __str__(self):
+        return self.title
+
+    @staticmethod
+    def current():
+        return Guide.objects.filter(active=True).exclude(pdf="").first()
+
+
+ROLES = [("parent", "家长"), ("student", "学生本人")]
+STAGES = [("hs", "海外高中"), ("ug", "本科"), ("pg", "研究生"), ("camp", "研学／夏校"), ("unsure", "未确定")]
+REGIONS = [("us", "美国"), ("uk", "英国"), ("ca", "加拿大"), ("au", "澳洲／新西兰"), ("hk", "香港"), ("sg", "新加坡"),
+           ("eu", "欧洲其他"), ("unsure", "未确定")]
+
+
+class Survey(models.Model):
+    """One questionnaire filled in through a consultant's link /s/<code>/guide. Every submission is kept, so it is always
+    clear which link a client used first. The client belongs to the consultant of the earliest one (see leads.from_survey)."""
+    consultant = models.ForeignKey(Consultant, verbose_name="发出链接的顾问", null=True, on_delete=models.SET_NULL, related_name="surveys")
+    code = models.CharField("链接代号", max_length=40, blank=True)
+    referral = models.ForeignKey(Referral, verbose_name="客户报备", null=True, blank=True, on_delete=models.SET_NULL, related_name="surveys")
+    owner = models.ForeignKey(Consultant, verbose_name="客户归属顾问", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                              help_text="以最早提交的问卷为准")
+    first = models.BooleanField("首次提交", default=False, help_text="是这位客户的第一份问卷（决定归属）")
+    name = models.CharField("称呼", max_length=100)
+    role = models.CharField("身份", max_length=10, choices=ROLES, default="parent")
+    phone = models.CharField("电话", max_length=40, blank=True)
+    email = models.EmailField("邮箱", blank=True)
+    grade = models.CharField("学生年级", max_length=50, blank=True)
+    stage = models.CharField("意向阶段", max_length=10, choices=STAGES, blank=True)
+    regions = models.CharField("意向地区", max_length=100, blank=True)
+    lang = models.CharField("语言", max_length=2, choices=LANGS, default="zh")
+    ip = models.CharField("IP", max_length=45, blank=True)
+    guide_sent = models.BooleanField("已发送指南电邮", default=False)
+    created_at = models.DateTimeField("提交时间", auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "问卷记录"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.name}（{self.phone or self.email}）"
+
+    def regions_display(self):
+        d = dict(REGIONS)
+        return "、".join(d.get(x, x) for x in self.regions.split(",") if x)

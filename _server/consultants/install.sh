@@ -36,8 +36,10 @@ rm -rf "$M/consultants" && cp -r "$SRC/app" "$M/consultants" && chown -R "$OWNER
 echo "4/7 settings + urls"
 python3 "$SRC/patch.py" "$M" && chown "$OWNER": "$M/mysite/settings.py" "$M/mysite/urls.py" || restore "patch settings"
 
-echo "5/7 photo folder /var/www/consultant-media"
+echo "5/7 photo folder /var/www/consultant-media + guide folder /var/www/consultant-private"
 mkdir -p /var/www/consultant-media/photos /var/www/consultant-media/wechat && chown -R "$SVC": /var/www/consultant-media && chmod -R a+rX /var/www/consultant-media || restore "media folder"
+# 升学指南 PDF: private (not served by nginx), only downloadable after the questionnaire
+mkdir -p /var/www/consultant-private/guide && chown -R "$SVC": /var/www/consultant-private && chmod 750 /var/www/consultant-private || restore "private folder"
 
 echo "6/7 database"
 cd "$M" && sudo -u "$OWNER" "$PY" manage.py migrate consultants --noinput || restore "migrate"
