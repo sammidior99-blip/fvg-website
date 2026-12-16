@@ -246,33 +246,34 @@ def application_decided(a):
         log.exception("application_decided alert failed")
 
 
-# ------------------------------------------------------------------ 问卷链接
+# ------------------------------------------------------------------ 升学问卷
 def survey_url(s): return f"{site()}/admin/consultants/survey/{s.pk}/change/"
 
 
 def new_survey(s, r):
-    """A client filled in a consultant's questionnaire: tell the company, and the consultant the client belongs to."""
+    """A client filled in a consultant's 升学问卷: tell the company, and the consultant the client belongs to."""
     try:
         who = s.name or "客户"
-        rows = [("称呼", f"{s.name}（{s.get_role_display()}）"), ("电话", s.phone), ("邮箱", s.email), ("学生年级", s.grade),
-                ("未来大概计划", s.get_stage_display() if s.stage else ""), ("意向地区", s.regions_display()),
-                ("经谁的链接", f"{s.consultant.name_zh}（{s.consultant.code}）" if s.consultant else "—")] + _lead_rows(r)
+        rows = [("预约见面", s.meeting_display() or "—"), ("称呼", f"{s.name}（{s.get_role_display()}）"), ("电话", s.phone), ("邮箱", s.email),
+                ("学生年级", s.grade), ("未来大概计划", s.get_stage_display() if s.stage else ""), ("意向地区", s.regions_display()),
+                ("经谁的问卷", f"{s.consultant.name_zh}（{s.consultant.code}）" if s.consultant else "—")] + _lead_rows(r)
         if r.consultant and s.consultant and r.consultant_id != s.consultant_id:
-            intro = f"这位客户已属于 {r.consultant.name_zh}（较早填写其问卷），这次经 {s.consultant.name_zh} 的链接再次填写，归属不变。"
+            intro = f"这位客户已属于 {r.consultant.name_zh}（较早填写其问卷），这次经 {s.consultant.name_zh} 的问卷再次填写，归属不变。"
         elif r.consultant:
-            intro = f"客户经 {r.consultant.name_zh} 的问卷链接填写了问卷，已获赠升学指南，归属 {r.consultant.name_zh}。"
+            intro = f"客户填写了 {r.consultant.name_zh} 的升学问卷，已获赠升学时间表，归属 {r.consultant.name_zh}。"
         else:
-            intro = "客户填写了问卷，但未有归属顾问，请到后台分派。"
-        send(company(), f"【问卷】{who} · {r.consultant.name_zh if r.consultant else '未分派'}", rows, intro)
+            intro = "客户填写了升学问卷，但未有归属顾问，请到后台分派。"
+        intro += f"预约见面：{s.meeting_display()}，请安排两位升学顾问并与客户确认；见面后赠送《升学指南》。" if s.meet_date else ""
+        send(company(), f"【升学问卷】{who} · {s.meeting_display() or '未预约'} · {r.consultant.name_zh if r.consultant else '未分派'}", rows, intro)
         if r.consultant:
-            send([consultant_email(r.consultant)], f"【问卷】{who} 已领取升学指南", rows,
-                 f"{r.consultant.name_zh} 你好，{intro}请尽快联系。")
+            send([consultant_email(r.consultant)], f"【升学问卷】{who} 预约 {s.meeting_display() or '—'}", rows,
+                 f"{r.consultant.name_zh} 你好，{intro}")
     except Exception:
         log.exception("new_survey alert failed")
 
 
-def send_guide(s, g, url, t, gname):
-    """E-mail the guide to the client: the PDF attached (if not too big) and the download link."""
+def send_reward(s, g, url, t, gname, meeting=""):
+    """E-mail the 升学时间表 to the client: the PDF attached (if not too big), the download link and the meeting they booked."""
     if not s.email: return
 
     def go():
@@ -280,11 +281,18 @@ def send_guide(s, g, url, t, gname):
         try:
             name = s.name
             if t["html"] == "en":
-                subject, body = f"Your {gname}", f"Dear {name},\n\nThank you for filling in our questionnaire. Your {gname} is attached; you can also download it here (link valid for 30 days):\n{url}\n\nFirmament Voyage Global"
+                subject = f"Your {gname}"
+                body = (f"Dear {name},\n\nThank you for filling in our questionnaire. Your {gname} is attached; you can also download it here (link valid for 30 days):\n{url}\n\n"
+                        + (f"Your meeting with two of our education consultants: {meeting}. Your consultant will confirm it with you, and you will receive our book, the Study Guide, at the meeting.\n\n" if meeting else "")
+                        + "Firmament Voyage Global")
             elif t["html"] == "zh-CN":
-                subject, body = f"您的《{gname}》", f"{name} 您好：\n\n谢谢您填写问卷。附件是您的《{gname}》，也可以用以下链接下载（30 天内有效）：\n{url}\n\n中昊寰宇"
+                subject = f"您的《{gname}》"
+                body = (f"{name} 您好：\n\n谢谢您填写升学问卷。附件是您的《{gname}》，也可以用以下链接下载（30 天内有效）：\n{url}\n\n"
+                        + (f"您预约与两位升学顾问见面：{meeting}。顾问会与您确认时间，见面后会送上《升学指南》一本。\n\n" if meeting else "") + "中昊寰宇")
             else:
-                subject, body = f"您的《{gname}》", f"{name} 您好：\n\n多謝您填寫問卷。附件是您的《{gname}》，亦可用以下連結下載（30 天內有效）：\n{url}\n\n中昊寰宇"
+                subject = f"您的《{gname}》"
+                body = (f"{name} 您好：\n\n多謝您填寫升學問卷。附件是您的《{gname}》，亦可用以下連結下載（30 天內有效）：\n{url}\n\n"
+                        + (f"您預約與兩位升學顧問見面：{meeting}。顧問會與您確認時間，見面後會送上《升學指南》一本。\n\n" if meeting else "") + "中昊寰宇")
             from django.core.mail import EmailMessage
             m = EmailMessage(subject, body, None, [s.email])
             try:
@@ -292,7 +300,7 @@ def send_guide(s, g, url, t, gname):
                     with g.pdf.open("rb") as f: m.attach(f"{gname}.pdf", f.read(), "application/pdf")
             except OSError:
                 pass
-            if m.send(): Survey.objects.filter(pk=s.pk).update(guide_sent=True)
+            if m.send(): Survey.objects.filter(pk=s.pk).update(reward_sent=True)
         except Exception:
-            log.exception("guide mail failed for survey %s", s.pk)
+            log.exception("reward mail failed for survey %s", s.pk)
     transaction.on_commit(lambda: threading.Thread(target=go, daemon=True).start())

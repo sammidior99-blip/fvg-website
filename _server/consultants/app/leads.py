@@ -106,7 +106,7 @@ def same_client(phone="", email=""):
 
 
 def from_survey(s):
-    """A questionnaire was submitted through consultant s.consultant's link. The client belongs to the consultant whose
+    """A 升学问卷 was submitted through consultant s.consultant's link. The client belongs to the consultant whose
     questionnaire they filled in FIRST - only questionnaires count (an earlier 客户报备 by hand does not):
     - an earlier questionnaire of the same client (same phone or e-mail) exists: its consultant keeps the client;
     - this is the client's first questionnaire: the client goes to this consultant, also if someone had registered them
@@ -134,7 +134,7 @@ def from_survey(s):
                      student_name=s.name if s.role == "student" else "", parent_name=s.name if s.role == "parent" else "",
                      phone=s.phone, email=s.email, grade=s.grade, interest=interest,
                      last_activity=timezone.now() if owner else None)
-        note(r, f"客户经 {who} 的问卷链接提交问卷，已获赠升学指南。")
+        note(r, f"客户经 {who} 的问卷链接提交问卷，已获赠升学时间表。")
     elif first:
         note(r, f"客户再次填写问卷（经 {who} 的链接）。以最早的问卷为准，归属 {owner.name_zh if owner else '—'}。")
     else:
@@ -146,6 +146,10 @@ def from_survey(s):
             if r.pk:
                 note(r, f"按最早问卷，归属由 {r.consultant.name_zh if r.consultant else '未分派'} 改为 {owner.name_zh}。")
             r.consultant, r.code, r.source, r.last_activity = owner, owner.code, "survey", timezone.now()
+    if s.meet_date and r.status != "signed":  # the meeting booked in the questionnaire
+        note(r, f"客户预约与两位升学顾问见面：{s.meeting_display()}。")
+        if r.status in ("new", "contacted", "closed"): r.status = "meeting"
+        if not r.next_date or r.next_date < timezone.localdate() or s.meet_date < r.next_date: r.next_date = s.meet_date
     r.save()
     changed = []
     for f, v in (("phone", s.phone), ("email", s.email), ("grade", s.grade), ("interest", interest)):

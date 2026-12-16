@@ -36,6 +36,10 @@ button,.btn{display:block;width:100%;margin-top:20px;padding:14px;border:0;borde
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .ok{font-size:44px;text-align:center;margin:4px 0}
 .center{text-align:center}
+h2{font-size:16px;margin:22px 0 2px;padding-top:4px;color:#0F2340}
+.box{margin-top:22px;padding:14px 14px 16px;border:1.5px solid #B8962E;border-radius:14px;background:#FFFBF0}
+.meet{margin:10px 0 4px;padding:10px;border-radius:10px;background:#FFFBF0;border:1px solid #E8D9A8;font-weight:700}
+input[type=date]{width:100%;padding:11px 12px;border:1px solid #CBD3DF;border-radius:10px;font-size:16px;background:#fff;color:#0F2340}
 .foot{text-align:center;color:#8a97aa;font-size:12px;margin-top:18px}
 </style>
 </head>
@@ -50,13 +54,15 @@ button,.btn{display:block;width:100%;margin-top:20px;padding:14px;border:0;borde
 {% if done %}
     <div class="ok">✓</div>
     <h1 class="center">{{ t.done }}</h1>
+    {% if meeting %}<div class="meet center">{{ booked_txt }}</div>{% endif %}
     {% if url %}
       <a class="btn gold" href="{{ url }}" target="_blank" rel="noopener">{{ download_txt }}</a>
       {% if mailed %}<p class="hint center">{{ mailed_txt }}</p>{% endif %}
     {% else %}
-      <p class="lead center">{{ t.later }}</p>
+      <p class="lead center">{{ later_txt }}</p>
     {% endif %}
     <p class="lead center" style="margin-top:16px">{{ contact_txt }}</p>
+    <p class="hint center">📘 {{ t.book }}</p>
 {% else %}
     <h1>{{ title }}</h1>
     <p class="lead">{{ lead }}</p>
@@ -65,6 +71,7 @@ button,.btn{display:block;width:100%;margin-top:20px;padding:14px;border:0;borde
       {% csrf_token %}
       <input type="hidden" name="lang" value="{{ lang }}">
       <div class="hp" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
+      <h2>{{ t.sec_you }}</h2>
       <label class="f" for="name">{{ t.name }} *</label>
       <input type="text" id="name" name="name" value="{{ v.name|default:'' }}" maxlength="100" autocomplete="name" required>
       <label class="f">{{ t.role }}</label>
@@ -74,14 +81,27 @@ button,.btn{display:block;width:100%;margin-top:20px;padding:14px;border:0;borde
       <label class="f" for="email">{{ t.email }}</label>
       <input type="email" id="email" name="email" value="{{ v.email|default:'' }}" maxlength="120" autocomplete="email">
       <p class="hint">{{ t.either }}</p>
+
+      <h2>{{ t.sec_plan }}</h2>
       <label class="f" for="grade">{{ t.grade }}</label>
       <input type="text" id="grade" name="grade" value="{{ v.grade|default:'' }}" maxlength="50" placeholder="{{ t.grade_ph }}">
       <label class="f" for="stage">{{ t.stage }}</label>
       <select id="stage" name="stage"><option value="">{{ t.pick }}</option>{% for k, l in stages %}<option value="{{ k }}"{% if v.stage == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
       <label class="f">{{ t.regions }}</label>
       <div class="chips">{% for k, l in regions %}<label><input type="checkbox" name="regions" value="{{ k }}"{% if k in v.regions %} checked{% endif %}>{{ l }}</label>{% endfor %}</div>
+
+      <div class="box">
+        <h2 style="margin-top:0">⭐ {{ t.sec_meet }}</h2>
+        <label class="f" for="meet_date">{{ t.meet_date }} *</label>
+        <input type="date" id="meet_date" name="meet_date" value="{{ v.meet_date|default:'' }}" min="{{ min_date }}" max="{{ max_date }}" required>
+        <label class="f">{{ t.meet_slot }} *</label>
+        <div class="chips">{% for k, l in slots %}<label><input type="radio" name="meet_slot" value="{{ k }}"{% if v.meet_slot == k %} checked{% endif %}>{{ l }}</label>{% endfor %}</div>
+        <label class="f">{{ t.meet_mode }}</label>
+        <div class="chips">{% for k, l in modes %}<label><input type="radio" name="meet_mode" value="{{ k }}"{% if v.meet_mode == k %} checked{% endif %}>{{ l }}</label>{% endfor %}</div>
+        <p class="hint">{{ t.meet_hint }}</p>
+      </div>
       <label class="consent"><input type="checkbox" name="consent" value="1"{% if v.consent %} checked{% endif %}><span>{{ t.consent }}</span></label>
-      <button type="submit">{{ t.submit }}</button>
+      <button type="submit">{{ submit_txt }}</button>
     </form>
 {% endif %}
   </div>

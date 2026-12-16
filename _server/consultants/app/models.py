@@ -300,8 +300,8 @@ class TeamTree(Consultant):
         verbose_name = verbose_name_plural = "关系图"
 
 
-# ================================================================ 问卷链接 + 升学指南
-# The guide PDF is kept outside the public media folder, so it can only be downloaded after filling in the questionnaire.
+# ================================================================ 升学问卷 (+ 升学时间表 reward)
+# The reward PDF is kept outside the public media folder, so it can only be downloaded after filling in the questionnaire.
 private = FileSystemStorage(location=getattr(settings, "CONSULTANT_PRIVATE_ROOT", "/var/www/consultant-private"))
 
 
@@ -309,17 +309,17 @@ def private_storage():
     return private
 
 
-class Guide(models.Model):
-    """升学指南: the PDF a client receives after filling in a consultant's questionnaire link. The company uploads it in the 后台;
-    the newest active one is sent."""
-    title = models.CharField("名称", max_length=100, default="升学指南")
-    pdf = models.FileField("PDF 文件", storage=private_storage, upload_to="guide/", validators=[FileExtensionValidator(["pdf"])],
-        help_text="客户填完问卷后可下载，并会收到电邮（如有填写邮箱）。上传新文件后，新提交的客户会收到新版本。")
+class Reward(models.Model):
+    """升学时间表 (what to do when): the PDF a client receives straight after submitting a consultant's 升学问卷.
+    The company uploads it in the 后台; the newest active one is sent. (The book 《升学指南》 is given in person after the meeting.)"""
+    title = models.CharField("名称", max_length=100, default="升学时间表")
+    pdf = models.FileField("PDF 文件", storage=private_storage, upload_to="reward/", validators=[FileExtensionValidator(["pdf"])],
+        help_text="客户提交问卷后即时可下载，并会收到电邮（如有填写邮箱）。上传新文件后，新提交的客户会收到新版本。")
     active = models.BooleanField("使用中", default=True)
     uploaded_at = models.DateTimeField("上传时间", auto_now=True)
 
     class Meta:
-        verbose_name = verbose_name_plural = "升学指南"
+        verbose_name = verbose_name_plural = "升学时间表"
         ordering = ["-uploaded_at"]
 
     def __str__(self):
@@ -327,19 +327,22 @@ class Guide(models.Model):
 
     @staticmethod
     def current():
-        return Guide.objects.filter(active=True).exclude(pdf="").first()
+        return Reward.objects.filter(active=True).exclude(pdf="").first()
 
 
 ROLES = [("parent", "家长"), ("student", "学生本人")]
 STAGES = [("hs", "海外高中"), ("ug", "本科"), ("pg", "研究生"), ("camp", "研学／夏校"), ("unsure", "未确定")]
 REGIONS = [("us", "美国"), ("uk", "英国"), ("ca", "加拿大"), ("au", "澳洲／新西兰"), ("hk", "香港"), ("sg", "新加坡"),
            ("eu", "欧洲其他"), ("unsure", "未确定")]
+SLOTS = [("am", "上午 10:00–12:00"), ("pm", "下午 14:00–17:00"), ("eve", "晚上 19:00–21:00")]
+MODES = [("office", "到公司面谈"), ("online", "线上视频")]
 
 
 class Survey(models.Model):
-    """One questionnaire filled in through a consultant's link /s/<code>/guide. Every submission is kept, so it is always
-    clear which link a client used first. The client belongs to the consultant of the earliest one (see leads.from_survey)."""
-    consultant = models.ForeignKey(Consultant, verbose_name="发出链接的顾问", null=True, on_delete=models.SET_NULL, related_name="surveys")
+    """One 升学问卷 filled in through a consultant's link /s/<code>/survey, with the meeting the client booked with two 升学顾问.
+    Every submission is kept, so it is always clear which consultant's questionnaire a client filled in first: the client belongs
+    to that consultant (see leads.from_survey)."""
+    consultant = models.ForeignKey(Consultant, verbose_name="发出问卷的顾问", null=True, on_delete=models.SET_NULL, related_name="surveys")
     code = models.CharField("链接代号", max_length=40, blank=True)
     referral = models.ForeignKey(Referral, verbose_name="客户报备", null=True, blank=True, on_delete=models.SET_NULL, related_name="surveys")
     owner = models.ForeignKey(Consultant, verbose_name="客户归属顾问", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
@@ -352,13 +355,18 @@ class Survey(models.Model):
     grade = models.CharField("学生年级", max_length=50, blank=True)
     stage = models.CharField("未来大概计划", max_length=10, choices=STAGES, blank=True)
     regions = models.CharField("意向地区", max_length=100, blank=True)
+    meet_date = models.DateField("预约见面日期", null=True, blank=True)
+    meet_slot = models.CharField("预约时段", max_length=5, choices=SLOTS, blank=True)
+    meet_mode = models.CharField("见面方式", max_length=10, choices=MODES, blank=True)
+    met = models.BooleanField("已与两位升学顾问见面", default=False)
+    book_given = models.BooleanField("已赠送《升学指南》", default=False)
     lang = models.CharField("语言", max_length=2, choices=LANGS, default="zh")
     ip = models.CharField("IP", max_length=45, blank=True)
-    guide_sent = models.BooleanField("已发送指南电邮", default=False)
+    reward_sent = models.BooleanField("已电邮升学时间表", default=False)
     created_at = models.DateTimeField("提交时间", auto_now_add=True, db_index=True)
 
     class Meta:
-        verbose_name = verbose_name_plural = "问卷记录"
+        verbose_name = verbose_name_plural = "升学问卷"
         ordering = ["-created_at"]
 
     def __str__(self):
@@ -367,3 +375,7 @@ class Survey(models.Model):
     def regions_display(self):
         d = dict(REGIONS)
         return "、".join(d.get(x, x) for x in self.regions.split(",") if x)
+
+    def meeting_display(self):
+        if not self.meet_date: return ""
+        return " ".join(x for x in (f"{self.meet_date:%Y-%m-%d}", self.get_meet_slot_display(), self.get_meet_mode_display()) if x)
