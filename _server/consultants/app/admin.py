@@ -7,13 +7,14 @@ from django.contrib.auth.password_validation import validate_password
 from django.db.models import Count
 from django.utils.html import format_html, format_html_join
 
-from .models import PROTECT_DAYS, Application, Consultant, TeamTree, LeadReport, LoginAttempt, Message, Referral, ReferralLog, TwoFactor
+from .models import PROTECT_DAYS, Application, Consultant, Reward, TeamTree, LeadReport, LoginAttempt, Message, Referral, ReferralLog, Survey, TwoFactor
 
 SITE = "https://summitbrilliance.com"
 GROUP = "销售顾问"
 ACCOUNT_TITLE = "顾问账户设置"  # what a consultant (not the boss) sees for their own 销售顾问 record
 GROUP_PERMS = ["view_referral", "change_referral", "add_referral", "view_consultant", "change_consultant", "view_leadreport",
-               "view_message", "add_message", "change_message", "view_application", "add_application", "change_application"]
+               "view_message", "add_message", "change_message", "view_application", "add_application", "change_application",
+               "view_survey", "change_survey"]
 
 
 def own(request):
@@ -30,6 +31,12 @@ def enquiry_model():
 
 
 # ================================================================ consultants
+SURVEY_HELP = ("与客户初步沟通后，把这个升学问卷链接发给客户：客户填写问卷并预约与两位升学顾问见面，提交后即时获赠《升学时间表》"
+              "（有填邮箱的也会收到电邮）；见面后再赠送《升学指南》一本。"
+              "客户以最早填写的问卷为准，归属于发出该问卷链接的顾问（之前手动报备的也会按问卷改过来，已签约的除外）；"
+              "之后再经其他顾问的链接填写，归属不变。")
+
+
 class ConsultantForm(forms.ModelForm):
     """Company admins: everything except the code, which is given out automatically (fv01, fv02, ...)."""
     login = forms.CharField(label="后台登录名称", required=False, max_length=150,
@@ -87,7 +94,7 @@ class OwnConsultantForm(forms.ModelForm):
 
 @admin.register(Consultant)
 class ConsultantAdmin(admin.ModelAdmin):
-    list_display = ("name_zh", "name_en", "code", "kind", "parent", "link", "qr_small", "has_login", "active", "leads")
+    list_display = ("name_zh", "name_en", "code", "kind", "parent", "link", "survey_link", "qr_small", "has_login", "active", "leads")
     list_filter = ("active", "kind", ("parent", admin.RelatedOnlyFieldListFilter))
     search_fields = ("name_zh", "name_en", "code", "phone", "email")
 
@@ -102,18 +109,20 @@ class ConsultantAdmin(admin.ModelAdmin):
     def get_fieldsets(self, request, obj=None):
         info = ("在网站上显示的资料", {"fields": ("name_zh", "name_en", "title_zh", "title_en", "photo", "phone", "whatsapp", "wechat_id", "wechat_qr", "email")})
         if not request.user.is_superuser:
-            return (("我的专属链接及二维码", {"fields": ("code_info", "link", "qr_big")}), info,
+            return (("我的专属链接及二维码", {"fields": ("code_info", "link", "qr_big")}),
+                    ("升学问卷链接", {"fields": ("survey_link", "survey_qr"), "description": SURVEY_HELP}), info,
                     ("我介绍的人", {"fields": ("team",), "description": "这些人报备的客户，你可以在“客户报备”中查看（只读）。"}))
-        return (("专属链接及二维码", {"fields": ("code_info", "link", "qr_big", "lang")}), info,
+        return (("专属链接及二维码", {"fields": ("code_info", "link", "qr_big", "lang")}),
+                ("升学问卷链接", {"fields": ("survey_link", "survey_qr"), "description": SURVEY_HELP}), info,
                 ("推荐关系", {"fields": ("kind", "parent", "team")}),
                 ("后台账号（顾问自行登录查看客户进度）", {"fields": ("login", "password", "is_admin", "require_2fa", "reset_2fa")}),
                 ("状态", {"fields": ("active", "forward_to", "created_at", "updated_at")}))
 
     def get_readonly_fields(self, request, obj=None):
-        return ("code_info", "link", "qr_big", "team", "created_at", "updated_at")
+        return ("code_info", "link", "qr_big", "survey_link", "survey_qr", "team", "created_at", "updated_at")
 
     def get_list_display(self, request):
-        return self.list_display if request.user.is_superuser else ("name_zh", "code", "link", "qr_small")
+        return self.list_display if request.user.is_superuser else ("name_zh", "code", "link", "survey_link", "qr_small")
 
     def formfield_for_foreignkey(self, db_field, request, **kw):
         if db_field.name == "parent": kw["queryset"] = Consultant.objects.filter(active=True)
@@ -201,6 +210,18 @@ class ConsultantAdmin(admin.ModelAdmin):
         if not obj.pk: return "保存后显示"
         u = f"{SITE}/s/{obj.code}"
         return format_html('<a href="{}" target="_blank" rel="noopener">{}</a>', u, u)
+
+    @admin.display(description="升学问卷链接")
+    def survey_link(self, obj):
+        if not obj.pk: return "保存后显示"
+        u = f"{SITE}/s/{obj.code}/survey"
+        return format_html('<a href="{}" target="_blank" rel="noopener">{}</a>', u, u)
+
+    @admin.display(description="升学问卷二维码")
+    def survey_qr(self, obj):
+        if not obj.pk: return "保存后自动生成"
+        return format_html('<img src="/s/{0}/survey-qr.png" width="160" height="160" alt="" style="border:1px solid #ddd"><br>'
+                           '<a href="/s/{0}/survey-qr.png?download=1">下载二维码 PNG</a>', obj.code)
 
     @admin.display(description="二维码")
     def qr_small(self, obj):
@@ -366,12 +387,13 @@ class LeadAdmin(admin.ModelAdmin):
         if obj and obj.enquiry_ids.strip(","): fs.insert(0, ("官网查询内容", {"fields": ("details",)}))
         info = ["protection", "created_at", "last_activity"] + (["source", "code"] if request.user.is_superuser else [])
         if request.user.is_superuser: fs.insert(0, ("报备顾问", {"fields": ("consultant",)}))
+        if obj and obj.surveys.exists(): fs.append(("问卷记录", {"fields": ("survey_info",), "description": "最早一份问卷决定客户归属。"}))
         if obj: fs.append(("报备资料", {"fields": info}))
         if obj: fs.append(("修改记录", {"fields": ("history",), "description": "系统自动记录，任何人都无法修改。"}))
         return fs
 
     def get_readonly_fields(self, request, obj=None):
-        return ("details", "protection", "created_at", "last_activity", "source", "code", "history")
+        return ("details", "protection", "created_at", "last_activity", "source", "code", "history", "survey_info")
 
     def has_delete_permission(self, request, obj=None): return request.user.is_superuser
 
@@ -433,6 +455,18 @@ class LeadAdmin(admin.ModelAdmin):
     def history(self, obj):
         logs = list(obj.logs.all()) if obj.pk else []
         return render_logs(logs) if logs else "—"
+
+    @admin.display(description="问卷记录")
+    def survey_info(self, obj):
+        rows = [(timezone.localtime(x.created_at).strftime("%Y-%m-%d %H:%M"),
+                 f"{x.consultant.name_zh}（{x.code}）" if x.consultant else x.code or "—",
+                 "首次 · 决定归属" if x.first else "", x.name, x.meeting_display() or "—",
+                 "已见面" + ("、已赠书" if x.book_given else "") if x.met else ("已赠书" if x.book_given else "未见面"))
+                for x in obj.surveys.select_related("consultant").order_by("created_at")]
+        return format_html('<table style="border-collapse:collapse"><tr><th style="text-align:left">提交时间</th><th style="text-align:left">经谁的问卷</th>'
+                           '<th></th><th style="text-align:left">称呼</th><th style="text-align:left">预约见面</th><th style="text-align:left">见面／赠书</th></tr>{}</table>',
+                           format_html_join("", '<tr><td style="' + CELL + '">{}</td><td style="' + CELL + '">{}</td><td style="' + CELL + ';color:#b26a00">{}</td>'
+                                                '<td style="' + CELL + '">{}</td><td style="' + CELL + '">{}</td><td style="' + CELL + '">{}</td></tr>', rows))
 
     @admin.display(description="官网查询内容")
     def details(self, obj):
@@ -917,3 +951,105 @@ def _get_app_list(request, app_label=None):
 
 
 admin.site.get_app_list = _get_app_list
+
+
+# ================================================================ 问卷链接 + 升学指南
+@admin.register(Reward)
+class RewardAdmin(admin.ModelAdmin):
+    list_display = ("title", "active", "uploaded_at", "size")
+    fields = ("title", "pdf", "active")
+
+    def has_module_permission(self, request): return request.user.is_superuser
+    def has_view_permission(self, request, obj=None): return request.user.is_superuser
+    def has_add_permission(self, request): return request.user.is_superuser
+    def has_change_permission(self, request, obj=None): return request.user.is_superuser
+    def has_delete_permission(self, request, obj=None): return request.user.is_superuser
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if obj.active: Reward.objects.exclude(pk=obj.pk).update(active=False)  # only one file is sent
+
+    @admin.display(description="大小")
+    def size(self, obj):
+        try:
+            return f"{obj.pdf.size / 1024 / 1024:.1f} MB"
+        except (OSError, ValueError):
+            return "（文件不见了，请重新上传）"
+
+
+class SurveyOwnerFilter(admin.SimpleListFilter):
+    title, parameter_name = "归属", "own"
+
+    def lookups(self, request, model_admin):
+        return (("first", "首次提交（决定归属）"), ("other", "后来再填（归属不变）"), ("cross", "经其他顾问链接再填"))
+
+    def queryset(self, request, qs):
+        from django.db.models import F
+        v = self.value()
+        if v == "first": return qs.filter(first=True)
+        if v == "other": return qs.filter(first=False)
+        if v == "cross": return qs.exclude(owner=F("consultant")).exclude(owner__isnull=True)
+        return qs
+
+
+@admin.register(Survey)
+class SurveyAdmin(admin.ModelAdmin):
+    list_display = ("when", "name", "phone", "meeting_col", "met", "book_given", "stage", "regions_col", "consultant", "owner_col", "first", "reward_sent")
+    list_display_links = ("when", "name")
+    list_filter = (SurveyOwnerFilter, "met", "book_given", "meet_date", "consultant", "stage", "role")
+    search_fields = ("name", "phone", "email")
+    date_hierarchy = "created_at"
+    fields = ("created_at", "name", "role", "phone", "email", "grade", "stage", "regions_col", "meeting_col", "met", "book_given",
+              "consultant", "owner", "first", "open_referral", "reward_sent", "lang", "ip")
+    readonly_fields = tuple(f for f in fields if f not in ("met", "book_given"))  # 见面 / 赠书 are ticked after the meeting
+
+    def get_queryset(self, request):
+        qs = super().get_queryset(request).select_related("consultant", "owner", "referral")
+        if request.user.is_superuser: return qs
+        c = own(request)  # a consultant sees the questionnaires of their own (and their team's) clients only
+        return qs.filter(owner_id__in=c.team_ids()) if c else qs.none()
+
+    def get_list_display(self, request):
+        return self.list_display if request.user.is_superuser else tuple(x for x in self.list_display if x != "ip")
+
+    def get_list_filter(self, request):
+        return self.list_filter if request.user.is_superuser else (SurveyOwnerFilter, "met", "book_given", "meet_date", "stage", "role")
+
+    def has_add_permission(self, request): return False
+    def has_delete_permission(self, request, obj=None): return request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        if request.user.is_superuser: return True
+        c = own(request)  # only the consultant the client belongs to ticks 已见面 / 已赠书 (their 推荐人 only looks)
+        return bool(c) and (obj is None or obj.owner_id == c.pk) and super().has_change_permission(request, obj)
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if obj.referral_id and ({"met", "book_given"} & set(form.changed_data)):
+            from .leads import note
+            r = obj.referral
+            note(r, "已与两位升学顾问见面" + ("，已赠送《升学指南》" if obj.book_given else "") + "。" if obj.met
+                 else ("已赠送《升学指南》。" if obj.book_given else "取消见面／赠书记录。"))
+            r.last_activity = timezone.now()
+            r.save()
+
+    @admin.display(description="预约见面", ordering="meet_date")
+    def meeting_col(self, obj): return obj.meeting_display() or "—"
+
+    @admin.display(description="提交时间", ordering="created_at")
+    def when(self, obj): return timezone.localtime(obj.created_at).strftime("%Y-%m-%d %H:%M")
+
+    @admin.display(description="意向地区")
+    def regions_col(self, obj): return obj.regions_display() or "—"
+
+    @admin.display(description="客户归属顾问", ordering="owner")
+    def owner_col(self, obj):
+        if not obj.owner: return "—（未分派）"
+        if obj.consultant_id and obj.owner_id != obj.consultant_id:
+            return format_html('<b style="color:#b26a00">{}</b>（已属他人）', obj.owner.name_zh)
+        return obj.owner.name_zh
+
+    @admin.display(description="客户报备")
+    def open_referral(self, obj):
+        if not obj.referral_id: return "—"
+        return format_html('<a href="/admin/consultants/referral/{}/change/">打开客户报备</a>', obj.referral_id)

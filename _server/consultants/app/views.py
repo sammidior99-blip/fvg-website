@@ -67,13 +67,16 @@ def api(request):
 
 @require_GET
 def qr(request, code, kind):
-    """QR codes: link-qr.png = the consultant's personal link; whatsapp-qr.png = chat with them on WhatsApp."""
+    """QR codes: link-qr.png = the consultant's personal link; survey-qr.png = their 升学问卷 link;
+    whatsapp-qr.png = chat with them on WhatsApp."""
     import segno
     c = Consultant.objects.filter(code=code.lower()).first()
     if not c: return HttpResponse(status=404)
     if kind == "whatsapp":
         if not c.wa_number(): return HttpResponse(status=404)
         data = f"https://wa.me/{c.wa_number()}"
+    elif kind == "survey":
+        data = request.build_absolute_uri(f"/s/{c.code}/survey")
     else:
         data = request.build_absolute_uri(f"/s/{c.code}")
     buf = io.BytesIO()
