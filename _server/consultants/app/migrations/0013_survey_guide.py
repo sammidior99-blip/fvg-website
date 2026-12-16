@@ -133,7 +133,7 @@ class Migration(migrations.Migration):
                             ("unsure", "未确定"),
                         ],
                         max_length=10,
-                        verbose_name="意向阶段",
+                        verbose_name="未来大概计划",
                     ),
                 ),
                 (

@@ -255,7 +255,7 @@ def new_survey(s, r):
     try:
         who = s.name or "客户"
         rows = [("称呼", f"{s.name}（{s.get_role_display()}）"), ("电话", s.phone), ("邮箱", s.email), ("学生年级", s.grade),
-                ("意向阶段", s.get_stage_display() if s.stage else ""), ("意向地区", s.regions_display()),
+                ("未来大概计划", s.get_stage_display() if s.stage else ""), ("意向地区", s.regions_display()),
                 ("经谁的链接", f"{s.consultant.name_zh}（{s.consultant.code}）" if s.consultant else "—")] + _lead_rows(r)
         if r.consultant and s.consultant and r.consultant_id != s.consultant_id:
             intro = f"这位客户已属于 {r.consultant.name_zh}（较早填写其问卷），这次经 {s.consultant.name_zh} 的链接再次填写，归属不变。"

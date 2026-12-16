@@ -462,7 +462,7 @@ class LeadAdmin(admin.ModelAdmin):
                  "首次 · 决定归属" if x.first else "", x.name, x.get_stage_display() if x.stage else "", x.regions_display())
                 for x in obj.surveys.select_related("consultant").order_by("created_at")]
         return format_html('<table style="border-collapse:collapse"><tr><th style="text-align:left">提交时间</th><th style="text-align:left">经谁的链接</th>'
-                           '<th></th><th style="text-align:left">称呼</th><th style="text-align:left">意向阶段</th><th style="text-align:left">意向地区</th></tr>{}</table>',
+                           '<th></th><th style="text-align:left">称呼</th><th style="text-align:left">未来大概计划</th><th style="text-align:left">意向地区</th></tr>{}</table>',
                            format_html_join("", '<tr><td style="' + CELL + '">{}</td><td style="' + CELL + '">{}</td><td style="' + CELL + ';color:#b26a00">{}</td>'
                                                 '<td style="' + CELL + '">{}</td><td style="' + CELL + '">{}</td><td style="' + CELL + '">{}</td></tr>', rows))
 

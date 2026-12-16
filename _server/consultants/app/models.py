@@ -350,7 +350,7 @@ class Survey(models.Model):
     phone = models.CharField("电话", max_length=40, blank=True)
     email = models.EmailField("邮箱", blank=True)
     grade = models.CharField("学生年级", max_length=50, blank=True)
-    stage = models.CharField("意向阶段", max_length=10, choices=STAGES, blank=True)
+    stage = models.CharField("未来大概计划", max_length=10, choices=STAGES, blank=True)
     regions = models.CharField("意向地区", max_length=100, blank=True)
     lang = models.CharField("语言", max_length=2, choices=LANGS, default="zh")
     ip = models.CharField("IP", max_length=45, blank=True)
