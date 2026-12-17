@@ -1,6 +1,7 @@
 """Simpler 后台 menu for the website's own pages (咨询查询, 团队成员, 常见问题 ...), at the owner's request:
 - 文章 and every 回收筒 page are left out of the menu (nothing is deleted; the pages still open by their address).
 - Each list page that has a 回收筒 gets a 🗑️ button at the top right, next to 增加 ...
+- Inside a 回收筒, a row of tabs switches between the 回收筒 categories (咨询查询 / 团队成员 / 常见问题).
 
 The website app is not in this repository, so the pages are found by their names: a model called
 "回收筒：X" is the 回收筒 of the model called "X" in the same app."""
@@ -8,7 +9,7 @@ import re
 
 HIDDEN = {"文章"}
 TRASH = ("回收筒", "回收桶", "回收站")
-_pairs = None  # changelist path -> (trash model admin, trash changelist path)
+_pairs = None  # changelist path -> (trash model admin, trash changelist path, category name)
 
 
 def is_trash(name): return str(name).startswith(TRASH)
@@ -37,7 +38,7 @@ def pairs():
                 if t._meta.app_label == m._meta.app_label and t is not m and target in (str(t._meta.verbose_name_plural), str(t._meta.verbose_name)):
                     try:
                         out[reverse(f"admin:{t._meta.app_label}_{t._meta.model_name}_changelist")] = (
-                            ma, reverse(f"admin:{m._meta.app_label}_{m._meta.model_name}_changelist"))
+                            ma, reverse(f"admin:{m._meta.app_label}_{m._meta.model_name}_changelist"), target)
                     except NoReverseMatch:
                         pass
                     break
@@ -45,10 +46,35 @@ def pairs():
     return _pairs
 
 
+def _insert_before_changelist(html, block):
+    i = html.find(b'id="changelist"')
+    if i < 0: return None
+    i = html.rfind(b"<", 0, i)
+    return html[:i] + block + html[i:]
+
+
+def add_trash_tabs(request, response):
+    """Inside a 回收筒: tabs to the other 回收筒 categories."""
+    cats = [(name, url) for ma, url, name in pairs().values() if ma.has_view_permission(request)]
+    if len(cats) < 2 or request.path not in [u for _, u in cats]: return
+    from django.utils.html import format_html, format_html_join
+    tabs = format_html_join("", '<a href="{}" style="{}">{}</a>', (
+        (url, "padding:6px 14px;border-radius:999px;text-decoration:none;font-weight:600;" + (
+            "background:var(--primary);color:var(--header-link-color)" if url == request.path else
+            "border:1px solid var(--hairline-color);color:var(--link-fg)"), name) for name, url in cats))
+    block = format_html('<div class="fv-trash-tabs" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 14px">'
+                        '<span style="font-size:18px">🗑️</span>{}</div>', tabs).encode()
+    html = _insert_before_changelist(response.content, block)
+    if html is None: return
+    response.content = html
+    if response.has_header("Content-Length"): response["Content-Length"] = str(len(html))
+
+
 def add_trash_button(request, response):
-    """Put a 🗑️ link next to the 增加 button on a list page that has a 回收筒."""
+    """Put a 🗑️ link next to the 增加 button on a list page that has a 回收筒; tabs inside a 回收筒."""
     if request.method != "GET" or response.status_code != 200 or getattr(response, "streaming", False): return
     if not response.get("Content-Type", "").startswith("text/html"): return
+    add_trash_tabs(request, response)
     p = pairs().get(request.path)
     if not p or not p[0].has_view_permission(request): return
     from django.utils.html import format_html
@@ -60,9 +86,52 @@ def add_trash_button(request, response):
         if end < 0: return
         html = html[:end] + li + html[end:]
     else:  # no 增加 button (no add permission): a list of its own
-        i = html.find(b'id="changelist"')
-        if i < 0: return
-        i = html.rfind(b"<", 0, i)
-        html = html[:i] + b'<ul class="object-tools">' + li + b"</ul>" + html[i:]
+        html = _insert_before_changelist(html, b'<ul class="object-tools">' + li + b"</ul>")
+        if html is None: return
     response.content = html
     if response.has_header("Content-Length"): response["Content-Length"] = str(len(html))
+
+
+COMMON = ("Referral", "Enquiry", "Message", "Survey", "LeadReport")  # 常用, in this order; everything else goes under 其他
+
+
+def group(app_list):
+    """Menu in two groups: 常用 (the pages used every day) on top, every other page under 其他."""
+    common, rest = [], []
+    for app in app_list:
+        for m in app.get("models", []):
+            (common if m.get("object_name") in COMMON else rest).append(m)
+    if not common: return app_list
+    common.sort(key=lambda m: COMMON.index(m["object_name"]))
+    out = [{"name": "常用", "app_label": "fv_common", "app_url": common[0].get("admin_url") or "", "has_module_perms": True, "models": common}]
+    if rest: out.append({"name": "其他", "app_label": "fv_other", "app_url": rest[0].get("admin_url") or "", "has_module_perms": True, "models": rest})
+    return out
+
+
+def add_header_bell(request, response):
+    """🔔 in the 后台 header on every page: clients to follow up or meet tomorrow / the day after (opens that list)."""
+    if request.method != "GET" or response.status_code != 200 or getattr(response, "streaming", False): return
+    if not response.get("Content-Type", "").startswith("text/html"): return
+    user = getattr(request, "user", None)
+    if not (user and user.is_authenticated and user.is_staff): return
+    html = response.content
+    i = html.find(b'<div id="user-tools">')
+    if i < 0: return
+    from datetime import timedelta
+    from django.contrib import admin
+    from django.urls import reverse
+    from django.utils import timezone
+    from django.utils.html import format_html
+    from .models import Referral
+    ma = admin.site._registry.get(Referral)
+    if ma is None or not ma.has_view_permission(request): return
+    t = timezone.localdate()
+    n = ma.get_queryset(request).exclude(status__in=["signed", "closed", "released"]).filter(
+        next_date__gt=t, next_date__lte=t + timedelta(days=2)).count()
+    style = ("margin-right:10px;padding:2px 10px;border-radius:999px;text-decoration:none;"
+             + ("background:#d4a017;color:#111;font-weight:700" if n else "border:1px solid rgba(255,255,255,.35);color:inherit"))
+    bell = format_html('<a href="{}?due=soon" title="明天 / 后天要跟进或会面：{} 位" style="{}">🔔 {}</a>',
+                       reverse("admin:consultants_referral_changelist"), n, style, n).encode()
+    j = i + len(b'<div id="user-tools">')
+    response.content = html[:j] + bell + html[j:]
+    if response.has_header("Content-Length"): response["Content-Length"] = str(len(response.content))

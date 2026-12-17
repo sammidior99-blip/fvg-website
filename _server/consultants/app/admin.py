@@ -307,15 +307,29 @@ class DueFilter(admin.SimpleListFilter):
     title, parameter_name = "跟进提醒", "due"
 
     def lookups(self, request, model_admin):
-        return (("today", "今天要跟进"), ("week", "未来 7 天"), ("none", "未定跟进日期"))  # 逾期 removed at the owner's request
+        return (("today", "今天要跟进"), ("soon", "🔔 明天 / 后天"), ("week", "未来 7 天"), ("none", "未定跟进日期"))  # 逾期 removed at the owner's request
 
     def queryset(self, request, qs):
         v, t = self.value(), timezone.localdate()
         if not v: return qs
         qs = qs.exclude(status__in=["signed", "closed", "released"])
         if v == "today": return qs.filter(next_date=t)
+        if v == "soon": return qs.filter(next_date__gt=t, next_date__lte=t + timedelta(days=2))
         if v == "week": return qs.filter(next_date__gt=t, next_date__lte=t + timedelta(days=7))
         if v == "none": return qs.filter(next_date__isnull=True)
+        return qs
+
+
+class StageFilter(admin.SimpleListFilter):
+    title, parameter_name = "进度", "stage"
+
+    def lookups(self, request, model_admin):
+        return (("new", "新报备"), ("active", "跟进中（已联系 / 会谈 / 方案）"), ("signed", "已签约"), ("closed", "暂不跟进"), ("released", "已释放"))
+
+    def queryset(self, request, qs):
+        v = self.value()
+        if v == "active": return qs.filter(status__in=["contacted", "meeting", "proposal"])
+        if v: return qs.filter(status=v)
         return qs
 
 
@@ -340,11 +354,32 @@ class TeamFilter(admin.SimpleListFilter):
 @admin.register(Referral)
 class LeadAdmin(admin.ModelAdmin):
     form = LeadForm
-    list_display = ("reg_date", "student_name", "gender", "phone", "coop", "consultant", "status", "next_col", "protection")
-    list_display_links = ("reg_date", "student_name")
-    list_filter = ("status", DueFilter, "coop_type", "consultant", ProtectionFilter, "source")
+    list_display = ("student_name", "phone", "consultant", "status_tag", "next_col")  # 简化: fewer columns
+    list_display_links = ("student_name",)
+    list_filter = (StageFilter, DueFilter, "coop_type")  # 简化: 进度, 跟进提醒, 合作方式
     search_fields = ("student_name", "parent_name", "phone", "wechat", "email", "coop_name", "notes")
-    date_hierarchy = "created_at"
+    change_list_template = "admin/consultants/referral_change_list.html"  # quick tabs, big search, filters folded away
+    TABS = (("全部", ""), ("今天要跟进", "due=today"), ("新报备", "stage=new"), ("跟进中", "stage=active"), ("已签约", "stage=signed"))
+
+    def changelist_view(self, request, extra_context=None):
+        cur = "&".join(f"{k}={v}" for k, v in request.GET.items() if k in ("due", "stage"))
+        tabs = [{"label": a, "url": "?" + b if b else request.path, "on": b == cur} for a, b in self.TABS]
+        others = [k for k in request.GET if k not in ("due", "stage", "q", "o", "p")]
+        t = timezone.localdate()
+        soon = self.get_queryset(request).exclude(status__in=["signed", "closed", "released"]).filter(
+            next_date__gt=t, next_date__lte=t + timedelta(days=2)).count()  # 🔔 follow-ups / meetings tomorrow or the day after
+        bell = {"n": soon, "url": "?due=soon", "on": cur == "due=soon"}
+        return super().changelist_view(request, {**(extra_context or {}), "fv_tabs": tabs, "fv_bell": bell, "fv_filters_open": bool(others)})
+
+    def get_actions(self, request):
+        return super().get_actions(request) if request.user.is_superuser else {}  # 简化: no tick boxes for consultants
+
+    @admin.display(description="进度", ordering="status")
+    def status_tag(self, obj):
+        bg = {"new": "#2f6fb5", "contacted": "#6a5acd", "meeting": "#b26a00", "proposal": "#b26a00", "signed": "#2e7d32",
+              "closed": "#616161", "released": "#8e2424"}.get(obj.status, "#616161")
+        return format_html('<span style="background:{};color:#fff;padding:2px 10px;border-radius:999px;white-space:nowrap">{}</span>',
+                           bg, obj.get_status_display())
 
     def get_form(self, request, obj=None, **kw):
         Form = super().get_form(request, obj, **kw)
@@ -366,9 +401,9 @@ class LeadAdmin(admin.ModelAdmin):
         return tuple(x for x in self.list_display if x != "consultant")
 
     def get_list_filter(self, request):
-        if request.user.is_superuser: return self.list_filter
+        if request.user.is_superuser: return self.list_filter + ("consultant",)
         c = own(request)
-        return ((TeamFilter,) if c and c.downline_ids() else ()) + ("status", DueFilter, "coop_type", ProtectionFilter)
+        return ((TeamFilter,) if c and c.downline_ids() else ()) + self.list_filter
 
     def has_change_permission(self, request, obj=None):
         if obj is not None and not request.user.is_superuser:
@@ -428,8 +463,10 @@ class LeadAdmin(admin.ModelAdmin):
     @admin.display(description="下次跟进日期", ordering="next_date")
     def next_col(self, obj):
         if not obj.next_date: return "—"
-        if obj.next_date == timezone.localdate() and obj.status not in ("signed", "closed", "released"):
-            return format_html('<b style="color:#b26a00">{}（今天）</b>', f"{obj.next_date:%Y-%m-%d}")
+        days = (obj.next_date - timezone.localdate()).days
+        if obj.status not in ("signed", "closed", "released"):
+            if days == 0: return format_html('<b style="color:#b26a00">{}（今天）</b>', f"{obj.next_date:%Y-%m-%d}")
+            if days in (1, 2): return format_html('<b style="color:#d4a017">🔔 {}（{}）</b>', f"{obj.next_date:%Y-%m-%d}", "明天" if days == 1 else "后天")
         return f"{obj.next_date:%Y-%m-%d}"  # no 逾期 marking (removed at the owner's request)
 
     @admin.display(description="报备时间", ordering="created_at")
@@ -944,8 +981,9 @@ def _get_app_list(request, app_label=None):
                     if me:
                         from django.urls import reverse
                         m["admin_url"] = reverse("admin:consultants_consultant_change", args=[me.pk])
-    from .menu import hide
-    return hide(app_list)  # 文章 and 回收筒 out of the menu (menu.py)
+    from .menu import group, hide
+    app_list = hide(app_list)  # 文章 and 回收筒 out of the menu (menu.py)
+    return app_list if app_label else group(app_list)  # 常用 / 其他
 
 
 admin.site.get_app_list = _get_app_list
