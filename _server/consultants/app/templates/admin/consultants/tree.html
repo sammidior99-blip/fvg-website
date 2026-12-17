@@ -12,6 +12,15 @@
 .fvn-tip{position:absolute;pointer-events:none;background:rgba(10,16,32,.92);color:#e8ecf6;border:1px solid rgba(255,255,255,.14);
   border-radius:8px;padding:8px 11px;font-size:12.5px;line-height:1.6;box-shadow:0 6px 20px rgba(0,0,0,.4);display:none;max-width:260px}
 .fvn-tip b{font-size:14px}.fvn-tip .m{color:#9aa6c2}
+.fvn-card{position:absolute;display:none;width:230px;background:rgba(10,16,32,.96);color:#e8ecf6;border:1px solid rgba(255,255,255,.16);
+  border-radius:12px;padding:14px;box-shadow:0 10px 30px rgba(0,0,0,.5);font-size:12.5px;line-height:1.6;z-index:3}
+.fvn-card .x{position:absolute;right:8px;top:4px;background:none;border:0;color:#9aa6c2;font-size:18px;cursor:pointer}
+.fvn-card .av{width:64px;height:64px;border-radius:50%;background:#1d2742 center/cover no-repeat;margin:0 auto 8px;display:flex;
+  align-items:center;justify-content:center;font-size:24px;font-weight:600;color:#fff;cursor:pointer;box-shadow:0 0 14px var(--c,#3fd6c6)}
+.fvn-card .nm{text-align:center;font-size:15px;font-weight:600}.fvn-card .sb{text-align:center;color:#9aa6c2;margin-bottom:10px}
+.fvn-card .bt{display:flex;gap:8px}.fvn-card .bt button,.fvn-card .bt a{flex:1;text-align:center;padding:7px 0;border-radius:8px;border:0;cursor:pointer;
+  font-size:13px;text-decoration:none;color:#fff;background:#2a3a63}.fvn-card .bt .up{background:#c8371e}
+.fvn-card .err{color:#ff8a80;margin-top:6px;display:none;text-align:center}
 .fvn-legend{position:absolute;left:12px;bottom:10px;color:#9aa6c2;font-size:12px;display:flex;flex-wrap:wrap;gap:4px 12px;pointer-events:none}
 .fvn-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0;box-shadow:0 0 6px currentColor}
 </style>
@@ -20,10 +29,15 @@
   <button type="button" id="fvn-fit">回到全图</button>
 </div>
 <p class="fvn-sum">顾问 {{ totals.people }} 位（其中推荐渠道 {{ totals.channel }} 位） · 客户 {{ totals.leads }} 位 · 已签约 {{ totals.signed }} 位。
-鼠标移到人物上会放大该人物和与他相关的人；点击姓名打开资料；拖动空白处移动画面，滚轮缩放，可拖动人物。</p>
+鼠标移到人物上会放大该人物和与他相关的人；点击人物可上传头像或打开资料；拖动空白处移动画面，滚轮缩放，可拖动人物。</p>
 <div class="fvn-wrap" id="fvn-wrap">
   <canvas id="fvn"></canvas>
   <div class="fvn-tip" id="fvn-tip"></div>
+  <div class="fvn-card" id="fvn-card"><button type="button" class="x" title="关闭">×</button>
+    <div class="av" title="点击上传头像"></div><div class="nm"></div><div class="sb"></div>
+    <div class="bt"><button type="button" class="up">上传头像</button><a class="op" href="#">打开资料</a></div>
+    <div class="err"></div><input type="file" accept="image/jpeg,image/png,image/webp" hidden></div>
+  {% csrf_token %}
   <div class="fvn-legend">
     <span><i style="color:#ff4d5e;background:#ff4d5e"></i>公司</span>
     <span><i style="color:#3fd6c6;background:#3fd6c6"></i>公司顾问</span>
@@ -37,6 +51,7 @@
   </div>
 </div>
 {{ graph|json_script:"fvn-data" }}
+<script>window.FVN_AVATAR = "{% url 'admin:consultants_teamtree_avatar' %}";</script>
 <script>
 (function () {
   var data = JSON.parse(document.getElementById('fvn-data').textContent);
@@ -46,12 +61,15 @@
               new: '#5b8cff', contacted: '#2fc1d6', meeting: '#b06bff', proposal: '#ff9a3c', signed: '#5fd36a', closed: '#8a93a8'};
   var BASE_R = {company: 34, staff: 24, channel: 22, none: 18, client: 13};
 
+  function loadImg(n, src) {
+    if (!src) return; var im = new Image(); im.onload = function () { n.pic = im; }; im.src = src;
+  }
   // ---------- graph
   var byId = {}, nodes = data.nodes, links = [];
   nodes.forEach(function (n, i) {
     byId[n.id] = n; n.nb = [];
     n.col = GLOW[n.kind === 'client' ? n.status : n.kind] || '#8a93a8';
-    n.r0 = BASE_R[n.kind] || 10; n.s = 1; n.a = 1;
+    n.r0 = BASE_R[n.kind] || 10; n.s = 1; n.a = 1; loadImg(n, n.img);
     var ang = i * 2.399963, rad = 40 + 14 * Math.sqrt(i);         // sunflower start, no overlaps
     n.x = Math.cos(ang) * rad; n.y = Math.sin(ang) * rad; n.vx = n.vy = 0;
   });
@@ -170,6 +188,11 @@
       g.addColorStop(0, lighten(n.col)); g.addColorStop(1, n.col);
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 6.2832); ctx.fill();
       ctx.shadowBlur = 0;
+      if (n.pic) {                                                    // head photo inside a coloured ring
+        var ir = Math.max(r - Math.max(2, r * 0.12), 1), iw = n.pic.width, ih = n.pic.height, sq = Math.min(iw, ih);
+        ctx.save(); ctx.beginPath(); ctx.arc(p[0], p[1], ir, 0, 6.2832); ctx.clip();
+        ctx.drawImage(n.pic, (iw - sq) / 2, (ih - sq) / 2, sq, sq, p[0] - ir, p[1] - ir, ir * 2, ir * 2); ctx.restore();
+      }
       if (n === focus || (searchHits && searchHits.has(n))) {
         ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p[0], p[1], r + 4, 0, 6.2832); ctx.stroke();
       }
@@ -182,7 +205,7 @@
         if (big && name.length > 4 && n.kind !== 'company') name = name.slice(0, 4);
         ctx.font = (n.kind === 'client' ? '' : '600 ') + fs + 'px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        if (big && ctx.measureText(name).width < r * 1.9) { ctx.fillStyle = '#fff'; ctx.fillText(name, p[0], p[1]); }
+        if (big && !n.pic && ctx.measureText(name).width < r * 1.9) { ctx.fillStyle = '#fff'; ctx.fillText(name, p[0], p[1]); }
         else { ctx.fillStyle = '#dfe6f7'; ctx.fillText(n.name, p[0], p[1] + r + fs * 0.9); }
       }
       ctx.globalAlpha = 1;
@@ -192,7 +215,10 @@
   function lighten(h) { var v = parseInt(h.slice(1), 16), r = v >> 16, g = v >> 8 & 255, b = v & 255;
     return 'rgb(' + Math.round(r + (255 - r) * .45) + ',' + Math.round(g + (255 - g) * .45) + ',' + Math.round(b + (255 - b) * .45) + ')'; }
 
-  function loop() { tick(); animate(); draw(); requestAnimationFrame(loop); }
+  function loop() {
+    if (wrap.clientWidth !== W || wrap.clientHeight !== H) resize();   // the admin sidebar or a scrollbar can change the width
+    tick(); animate(); draw(); placeCard(); requestAnimationFrame(loop);
+  }
 
   // ---------- fit the whole graph on screen
   function fit(now) {
@@ -242,23 +268,25 @@
     var n = pick(p[0], p[1]);
     cv.classList.toggle('hand', !!(n && n.url));
     showTip(n, p[0], p[1]);
-    if (n) { clearTimeout(leaveTimer); leaveTimer = null; setFocus(n, p[0], p[1]); }
+    if (n && (!card.node || n === card.node)) { clearTimeout(leaveTimer); leaveTimer = null; setFocus(n, p[0], p[1]); }
     else if (focus && Math.hypot(p[0] - toScreen(focus.x, focus.y)[0], p[1] - toScreen(focus.x, focus.y)[1]) < focusFar * cam.k * 0.8) {
       clearTimeout(leaveTimer); leaveTimer = null;                  // still inside this person's circle: keep it
     }
+    else if (card.node) { clearTimeout(leaveTimer); leaveTimer = null; }
     else if (focus && !leaveTimer) leaveTimer = setTimeout(function () { setFocus(null); leaveTimer = null; }, 650);
   });
-  cv.addEventListener('mouseleave', function () { showTip(null); if (!dragNode && !panning) setFocus(null); });
+  cv.addEventListener('mouseleave', function () { showTip(null); if (!dragNode && !panning && !card.node) setFocus(null); });
   cv.addEventListener('mousedown', function (e) {
     var p = pos(e), n = pick(p[0], p[1]); moved = false;
     if (n && !n.fixed) { dragNode = n; cv.classList.add('drag'); }
     else if (!n) { panning = {x: p[0], y: p[1]}; cv.classList.add('drag'); }
     else panning = null;
-    cv._down = n;
+    cv._down = n; cv._on = true;
   });
   window.addEventListener('mouseup', function () {
-    var n = cv._down; cv._down = null;
-    if (n && !moved && n.url) window.location.href = n.url;
+    var n = cv._down, on = cv._on; cv._down = null; cv._on = false;
+    if (n && !moved) openCard(n);
+    else if (on && !n && !moved && card.node) { closeCard(); setFocus(null); }
     dragNode = null; panning = null; cv.classList.remove('drag');
   });
   cv.addEventListener('wheel', function (e) {
@@ -274,9 +302,66 @@
   cv.addEventListener('touchstart', function (e) {
     if (e.touches.length !== 1) return;
     var t = e.touches[0], b = cv.getBoundingClientRect(), sx = t.clientX - b.left, sy = t.clientY - b.top, n = pick(sx, sy);
-    if (n) { e.preventDefault(); if (focus === n && n.url) window.location.href = n.url; else { setFocus(n, sx, sy); showTip(n, sx, sy); } }
-    else { setFocus(null); showTip(null); }
+    if (n) { e.preventDefault(); if (focus === n) openCard(n); else { setFocus(n, sx, sy); showTip(n, sx, sy); } }
+    else { closeCard(); setFocus(null); showTip(null); }
   }, {passive: false});
+
+  // ---------- person card: upload a head photo, open the record
+  var card = {el: document.getElementById('fvn-card'), node: null};
+  var cAv = card.el.querySelector('.av'), cIn = card.el.querySelector('input'), cErr = card.el.querySelector('.err'), cOp = card.el.querySelector('.op');
+  var cUp = card.el.querySelector('.up'), csrf = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value;
+  function paintCard() {
+    var n = card.node; card.el.querySelector('.nm').textContent = n.name + (n.code ? '  ' + n.code : '');
+    card.el.querySelector('.sb').textContent = n.sub || '';
+    cAv.style.setProperty('--c', n.col);
+    cAv.style.backgroundImage = n.img ? 'url("' + n.img.replace(/"/g, '%22') + '")' : 'none';
+    cAv.textContent = n.img ? '' : (n.name || '?').slice(0, 1);
+    var canUp = n.kind === 'client' || n.kind === 'staff' || n.kind === 'channel';
+    cUp.style.display = canUp ? '' : 'none'; cAv.style.cursor = canUp ? 'pointer' : 'default';
+    cUp.textContent = n.img ? '更换头像' : '上传头像';
+    cOp.style.display = n.url ? '' : 'none'; cOp.href = n.url || '#';
+    cErr.style.display = 'none';
+  }
+  function placeCard() {
+    if (!card.node) return; var p = toScreen(card.node.x, card.node.y), r = radius(card.node) * cam.k;
+    var w = card.el.offsetWidth, h = card.el.offsetHeight, x = p[0] + r + 18, y = p[1] - h / 2;
+    if (x + w > W - 8) x = p[0] - r - 18 - w;
+    x = Math.round(Math.max(8, x)); y = Math.round(Math.max(8, Math.min(H - h - 8, y)));
+    if (card.at && Math.abs(card.at[0] - x) + Math.abs(card.at[1] - y) < 6) return;   // don't jitter under the mouse
+    card.at = [x, y]; card.el.style.left = x + 'px'; card.el.style.top = y + 'px';
+  }
+  function openCard(n) {
+    if (n.kind === 'company') return;
+    card.node = n; showTip(null); var p = toScreen(n.x, n.y); setFocus(n, p[0], p[1]);
+    paintCard(); card.el.style.display = 'block'; card.at = null; placeCard();
+  }
+  function closeCard() { card.node = null; card.el.style.display = 'none'; }
+  card.el.querySelector('.x').onclick = function () { closeCard(); setFocus(null); };
+  cUp.onclick = cAv.onclick = function () { if (cUp.style.display !== 'none') cIn.click(); };
+  function shrink(file, done) {                                       // square crop, 256 px JPEG: small and quick to load
+    var url = URL.createObjectURL(file), im = new Image();
+    im.onload = function () {
+      var c = document.createElement('canvas'), sq = Math.min(im.width, im.height); c.width = c.height = 256;
+      c.getContext('2d').drawImage(im, (im.width - sq) / 2, (im.height - sq) / 2, sq, sq, 0, 0, 256, 256);
+      URL.revokeObjectURL(url); c.toBlob(function (b) { done(b); }, 'image/jpeg', 0.88);
+    };
+    im.onerror = function () { URL.revokeObjectURL(url); done(null); };
+    im.src = url;
+  }
+  cIn.onchange = function () {
+    var n = card.node, f = cIn.files[0]; cIn.value = ''; if (!n || !f) return;
+    cUp.textContent = '上传中…'; cUp.disabled = true;
+    shrink(f, function (blob) {
+      if (!blob) { fail('无法读取这张图片'); return; }
+      if (!window.FVN_AVATAR) { var u = URL.createObjectURL(blob); n.img = u; loadImg(n, u); cUp.disabled = false; paintCard(); return; }  // offline preview
+      var fd = new FormData(); fd.append('id', n.id); fd.append('file', blob, 'avatar.jpg');
+      fetch(window.FVN_AVATAR, {method: 'POST', body: fd, headers: {'X-CSRFToken': csrf}, credentials: 'same-origin'})
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || '上传失败'); return j; }); })
+        .then(function (j) { n.img = j.url; loadImg(n, j.url); cUp.disabled = false; if (card.node === n) paintCard(); })
+        .catch(function (e) { fail(e.message || '上传失败'); });
+    });
+    function fail(m) { cUp.disabled = false; paintCard(); cErr.textContent = m; cErr.style.display = 'block'; }
+  };
 
   // ---------- search
   var searchHits = null;

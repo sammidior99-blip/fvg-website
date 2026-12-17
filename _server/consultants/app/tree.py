@@ -28,6 +28,7 @@ def build_graph():
         nodes.append({"id": f"r{r.pk}", "kind": "client", "status": r.status,
                       "name": r.student_name or r.parent_name or "客户", "sub": sub,
                       "search": " ".join(x for x in (r.student_name, r.parent_name, r.phone) if x),
+                      "img": r.avatar.url if r.avatar else "",
                       "url": reverse("admin:consultants_referral_change", args=[r.pk])})
         links.append({"s": f"c{r.consultant_id}" if r.consultant_id in people else "none", "t": f"r{r.pk}"})
     n_none = sum(1 for l in links if l["s"] == "none")
@@ -38,6 +39,7 @@ def build_graph():
         nodes.append({"id": f"c{c.pk}", "kind": c.kind if c.kind in ("staff", "channel") else "staff", "name": c.name_zh, "code": c.code,
                       "off": not c.active, "sub": f"{c.get_kind_display()} · 客户 {n_lead[c.pk]} · 已签约 {n_signed[c.pk]}",
                       "search": f"{c.name_zh} {c.code} {c.phone}",
+                      "img": c.photo.url if c.photo else "",
                       "url": reverse("admin:consultants_consultant_change", args=[c.pk])})
         src = became.get(c.pk)
         if src in lead_ids:              # this consultant used to be that client
