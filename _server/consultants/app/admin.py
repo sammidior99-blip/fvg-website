@@ -307,15 +307,13 @@ class DueFilter(admin.SimpleListFilter):
     title, parameter_name = "跟进提醒", "due"
 
     def lookups(self, request, model_admin):
-        return (("overdue", "已逾期"), ("today", "今天要跟进"), ("due", "今天或之前（逾期 + 今天）"), ("week", "未来 7 天"), ("none", "未定跟进日期"))
+        return (("today", "今天要跟进"), ("week", "未来 7 天"), ("none", "未定跟进日期"))  # 逾期 removed at the owner's request
 
     def queryset(self, request, qs):
         v, t = self.value(), timezone.localdate()
         if not v: return qs
         qs = qs.exclude(status__in=["signed", "closed", "released"])
-        if v == "overdue": return qs.filter(next_date__lt=t)
         if v == "today": return qs.filter(next_date=t)
-        if v == "due": return qs.filter(next_date__lte=t)
         if v == "week": return qs.filter(next_date__gt=t, next_date__lte=t + timedelta(days=7))
         if v == "none": return qs.filter(next_date__isnull=True)
         return qs
@@ -430,10 +428,9 @@ class LeadAdmin(admin.ModelAdmin):
     @admin.display(description="下次跟进日期", ordering="next_date")
     def next_col(self, obj):
         if not obj.next_date: return "—"
-        late = (timezone.localdate() - obj.next_date).days
-        if obj.status in ("signed", "closed", "released") or late < 0: return f"{obj.next_date:%Y-%m-%d}"
-        if late == 0: return format_html('<b style="color:#b26a00">{}（今天）</b>', f"{obj.next_date:%Y-%m-%d}")
-        return format_html('<b style="color:#c62828">{}（逾期 {} 天）</b>', f"{obj.next_date:%Y-%m-%d}", late)
+        if obj.next_date == timezone.localdate() and obj.status not in ("signed", "closed", "released"):
+            return format_html('<b style="color:#b26a00">{}（今天）</b>', f"{obj.next_date:%Y-%m-%d}")
+        return f"{obj.next_date:%Y-%m-%d}"  # no 逾期 marking (removed at the owner's request)
 
     @admin.display(description="报备时间", ordering="created_at")
     def reg_date(self, obj): return timezone.localtime(obj.created_at).strftime("%Y-%m-%d")
