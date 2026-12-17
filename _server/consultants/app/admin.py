@@ -944,7 +944,8 @@ def _get_app_list(request, app_label=None):
                     if me:
                         from django.urls import reverse
                         m["admin_url"] = reverse("admin:consultants_consultant_change", args=[me.pk])
-    return app_list
+    from .menu import hide
+    return hide(app_list)  # 文章 and 回收筒 out of the menu (menu.py)
 
 
 admin.site.get_app_list = _get_app_list
