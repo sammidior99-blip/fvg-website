@@ -90,3 +90,19 @@ def add_trash_button(request, response):
         if html is None: return
     response.content = html
     if response.has_header("Content-Length"): response["Content-Length"] = str(len(html))
+
+
+COMMON = ("Referral", "Enquiry", "Message", "Survey", "LeadReport")  # 常用, in this order; everything else goes under 其他
+
+
+def group(app_list):
+    """Menu in two groups: 常用 (the pages used every day) on top, every other page under 其他."""
+    common, rest = [], []
+    for app in app_list:
+        for m in app.get("models", []):
+            (common if m.get("object_name") in COMMON else rest).append(m)
+    if not common: return app_list
+    common.sort(key=lambda m: COMMON.index(m["object_name"]))
+    out = [{"name": "常用", "app_label": "fv_common", "app_url": common[0].get("admin_url") or "", "has_module_perms": True, "models": common}]
+    if rest: out.append({"name": "其他", "app_label": "fv_other", "app_url": rest[0].get("admin_url") or "", "has_module_perms": True, "models": rest})
+    return out

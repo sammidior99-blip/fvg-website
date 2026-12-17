@@ -1,0 +1,26 @@
+{% extends "admin/change_list.html" %}
+{% comment %}客户报备 list, simpler: a row of quick tabs, a big search box, the filter panel folded away behind 更多筛选.{% endcomment %}
+{% block extrastyle %}{{ block.super }}
+<style>
+.fv-tabs{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 14px}
+.fv-tabs a{padding:8px 18px;border-radius:999px;border:1px solid var(--hairline-color);text-decoration:none!important;font-weight:600;font-size:14px;color:var(--link-fg)}
+.fv-tabs a.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.fv-tabs button{margin-left:auto;padding:8px 14px;border-radius:999px;border:1px solid var(--hairline-color);background:none;color:var(--body-quiet-color);font-size:13px;cursor:pointer}
+#changelist-search div{display:flex;gap:8px;align-items:center}
+#changelist-search #searchbar{flex:1;max-width:560px;font-size:16px;padding:10px 14px;height:auto;border-radius:10px}
+#changelist-search input[type=submit]{font-size:15px;padding:10px 18px;border-radius:10px}
+#changelist-search label img{width:20px}
+#changelist-search .small.quiet{display:none}
+body:not(.fv-filters-open) #changelist-filter{display:none}
+@media (max-width:767px){.fv-tabs{gap:6px}.fv-tabs a{padding:7px 12px;font-size:13px}.fv-tabs button{margin-left:0}}
+</style>
+{% endblock %}
+{% block search %}
+<div class="fv-tabs">
+  {% for t in fv_tabs %}<a href="{{ t.url }}"{% if t.on %} class="on"{% endif %}>{{ t.label }}</a>{% endfor %}
+  {% if cl.has_filters %}<button type="button" onclick="document.body.classList.toggle('fv-filters-open')">更多筛选 ▾</button>{% endif %}
+</div>
+{{ block.super }}
+{% if fv_filters_open %}<script>document.body.classList.add('fv-filters-open')</script>{% endif %}
+<script>document.addEventListener('DOMContentLoaded',function(){var s=document.getElementById('searchbar');if(s)s.placeholder='输入姓名或电话搜索';});</script>
+{% endblock %}
