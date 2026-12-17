@@ -93,14 +93,14 @@ def add_trash_button(request, response):
 
 
 ICONS = {"Home": "🏠", "Referral": "👥", "Enquiry": "📩", "咨询查询": "📩", "Message": "💬", "Survey": "📝", "LeadReport": "📊",
-         "团队成员": "🧑‍💼", "常见问题": "❓", "网站：团队介绍": "🧑‍💼", "网站：常见问题": "❓", "TeamTree": "🌳", "Consultant": "🪪", "ReferralLog": "🕘", "Application": "🤝",
+         "团队成员": "🧑‍💼", "常见问题": "❓", "TeamTree": "🌳", "Consultant": "🪪", "ReferralLog": "🕘", "Application": "🤝",
          "Reward": "📄", "TwoFactor": "🔐", "LoginAttempt": "🚪", "User": "👤", "Group": "👪"}
-COMMON = ("Home", "Referral", "Enquiry", "Message", "Survey", "TeamTree", "LeadReport")
+COMMON = ("Home", "Referral", "Enquiry", "Message", "Survey", "TeamTree", "LeadReport")  # 常用, in this order; the rest under 其他
 NAMES = {  # clearer menu names (the pages themselves keep their titles)
-    "Referral": "客户", "Enquiry": "网站咨询", "咨询查询": "网站咨询", "Message": "请示公司", "Survey": "问卷预约", "LeadReport": "业绩",
-    "团队成员": "网站：团队介绍", "常见问题": "网站：常见问题", "Consultant": "顾问名单", "TwoFactor": "登录安全（验证码）",
+    "Referral": "客户", "Enquiry": "网站咨询", "咨询查询": "网站咨询", "Message": "请示公司", "LeadReport": "业绩",
+    "Consultant": "顾问名单", "TwoFactor": "登录安全（验证码）",
     "ReferralLog": "客户修改记录", "Reward": "升学时间表（PDF）", "User": "后台帐号", "Group": "权限组",
-}  # 常用, in this order; everything else goes under 其他
+}
 
 
 def group(app_list):
