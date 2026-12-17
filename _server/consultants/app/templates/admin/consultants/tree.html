@@ -2,54 +2,382 @@
 {% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">首页</a> › 销售顾问 › 关系图</div>{% endblock %}
 {% block content %}
 <style>
-.fvt-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}
-.fvt-bar input{min-width:240px;padding:6px 10px}
-.fvt-bar button{padding:6px 12px;cursor:pointer}
-.fvt-sum{color:var(--body-quiet-color,#666);margin:0 0 12px}
-.fvt ul{list-style:none;margin:0;padding-left:22px;border-left:1px dashed var(--hairline-color,#ccc)}
-.fvt>ul{padding-left:0;border-left:0}
-.fvt li{margin:4px 0;line-height:1.7;list-style:none}
-.fvt summary{cursor:pointer;padding:3px 0}
-.fvt li.fvt-p>details>summary{font-size:14px}
-.fvt-tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;margin-right:6px;color:#fff;vertical-align:1px}
-.fvt-staff{background:#0F2340}.fvt-channel{background:#9A6B0A}.fvt-none{background:#757575}
-.fvt-st{display:inline-block;font-size:11px;padding:0 7px;border-radius:10px;color:#fff;margin-left:4px}
-.fvt-m{color:var(--body-quiet-color,#667);font-size:12.5px}
-.fvt-ico{color:#9A6B0A;font-size:9px;margin-right:6px;vertical-align:2px}
-.fvt-off{color:#c62828;font-size:12px}
-.fvt-empty{color:var(--body-quiet-color,#999);font-size:12.5px}
-.fvt code{font-size:12px}
-.fvt .fvt-hide{display:none}
-.fvt mark{background:#ffe58f;padding:0}
+.fvn-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
+.fvn-bar input{min-width:240px;padding:6px 10px}
+.fvn-bar button{padding:6px 12px;cursor:pointer}
+.fvn-sum{color:var(--body-quiet-color,#666);margin:0 0 10px}
+.fvn-wrap{position:relative;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at center,#101a33 0%,#060912 70%);height:calc(100vh - 230px);min-height:520px}
+.fvn-wrap canvas{display:block;width:100%;height:100%;cursor:grab}
+.fvn-wrap canvas.drag{cursor:grabbing}.fvn-wrap canvas.hand{cursor:pointer}
+.fvn-tip{position:absolute;pointer-events:none;background:rgba(10,16,32,.92);color:#e8ecf6;border:1px solid rgba(255,255,255,.14);
+  border-radius:8px;padding:8px 11px;font-size:12.5px;line-height:1.6;box-shadow:0 6px 20px rgba(0,0,0,.4);display:none;max-width:260px}
+.fvn-tip b{font-size:14px}.fvn-tip .m{color:#9aa6c2}
+.fvn-card{position:absolute;display:none;width:230px;background:rgba(10,16,32,.96);color:#e8ecf6;border:1px solid rgba(255,255,255,.16);
+  border-radius:12px;padding:14px;box-shadow:0 10px 30px rgba(0,0,0,.5);font-size:12.5px;line-height:1.6;z-index:3}
+.fvn-card .x{position:absolute;right:8px;top:4px;background:none;border:0;color:#9aa6c2;font-size:18px;cursor:pointer}
+.fvn-card .av{width:64px;height:64px;border-radius:50%;background:#1d2742 center/cover no-repeat;margin:0 auto 8px;display:flex;
+  align-items:center;justify-content:center;font-size:24px;font-weight:600;color:#fff;cursor:pointer;box-shadow:0 0 14px var(--c,#3fd6c6)}
+.fvn-card .nm{text-align:center;font-size:15px;font-weight:600}.fvn-card .sb{text-align:center;color:#9aa6c2;margin-bottom:10px}
+.fvn-card .bt{display:flex;gap:8px}.fvn-card .bt button,.fvn-card .bt a{flex:1;text-align:center;padding:7px 0;border-radius:8px;border:0;cursor:pointer;
+  font-size:13px;text-decoration:none;color:#fff;background:#2a3a63}.fvn-card .bt .up{background:#c8371e}
+.fvn-card .err{color:#ff8a80;margin-top:6px;display:none;text-align:center}
+.fvn-legend{position:absolute;left:12px;bottom:10px;color:#9aa6c2;font-size:12px;display:flex;flex-wrap:wrap;gap:4px 12px;pointer-events:none}
+.fvn-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0;box-shadow:0 0 6px currentColor}
 </style>
-<div class="fvt-bar">
-  <input type="search" id="fvt-q" placeholder="搜索顾问、客户姓名或电话">
-  <button type="button" id="fvt-open">全部展开</button>
-  <button type="button" id="fvt-close">只看顾问</button>
+<div class="fvn-bar">
+  <input type="search" id="fvn-q" placeholder="搜索顾问、客户姓名或电话">
+  <button type="button" id="fvn-fit">回到全图</button>
 </div>
-<p class="fvt-sum">顾问 {{ totals.people }} 位（其中推荐渠道 {{ totals.channel }} 位） · 客户 {{ totals.leads }} 位 · 已签约 {{ totals.signed }} 位。
-点击客户姓名可查看客户资料、进度和报备顾问；点击顾问姓名可查看顾问资料。客户成为推荐渠道后，其介绍的客户会显示在该客户下面。</p>
-<div class="fvt" id="fvt"><ul>{{ tree }}</ul></div>
+<p class="fvn-sum">顾问 {{ totals.people }} 位（其中推荐渠道 {{ totals.channel }} 位） · 客户 {{ totals.leads }} 位 · 已签约 {{ totals.signed }} 位。
+鼠标移到人物上会放大该人物和与他相关的人；点击人物可上传头像或打开资料；拖动空白处移动画面，滚轮缩放，可拖动人物。</p>
+<div class="fvn-wrap" id="fvn-wrap">
+  <canvas id="fvn"></canvas>
+  <div class="fvn-tip" id="fvn-tip"></div>
+  <div class="fvn-card" id="fvn-card"><button type="button" class="x" title="关闭">×</button>
+    <div class="av" title="点击上传头像"></div><div class="nm"></div><div class="sb"></div>
+    <div class="bt"><button type="button" class="up">上传头像</button><a class="op" href="#">打开资料</a></div>
+    <div class="err"></div><input type="file" accept="image/jpeg,image/png,image/webp" hidden></div>
+  {% csrf_token %}
+  <div class="fvn-legend">
+    <span><i style="color:#ff4d5e;background:#ff4d5e"></i>公司</span>
+    <span><i style="color:#3fd6c6;background:#3fd6c6"></i>公司顾问</span>
+    <span><i style="color:#ffb547;background:#ffb547"></i>推荐渠道</span>
+    <span><i style="color:#5b8cff;background:#5b8cff"></i>新报备</span>
+    <span><i style="color:#2fc1d6;background:#2fc1d6"></i>已联系</span>
+    <span><i style="color:#b06bff;background:#b06bff"></i>已安排会谈</span>
+    <span><i style="color:#ff9a3c;background:#ff9a3c"></i>已提交方案</span>
+    <span><i style="color:#5fd36a;background:#5fd36a"></i>已签约</span>
+    <span><i style="color:#8a93a8;background:#8a93a8"></i>已结束</span>
+  </div>
+</div>
+{{ graph|json_script:"fvn-data" }}
+<script>window.FVN_AVATAR = "{% url 'admin:consultants_teamtree_avatar' %}";</script>
 <script>
 (function () {
-  var root = document.getElementById('fvt'), q = document.getElementById('fvt-q');
-  function lis() { return root.querySelectorAll('li'); }
-  function own(li) { var s = li.querySelector(':scope>details>summary'); return (s || li).textContent; }
+  var data = JSON.parse(document.getElementById('fvn-data').textContent);
+  var wrap = document.getElementById('fvn-wrap'), cv = document.getElementById('fvn'), ctx = cv.getContext('2d');
+  var tip = document.getElementById('fvn-tip'), q = document.getElementById('fvn-q');
+  var GLOW = {company: '#ff4d5e', staff: '#3fd6c6', channel: '#ffb547', none: '#8a93a8',
+              new: '#5b8cff', contacted: '#2fc1d6', meeting: '#b06bff', proposal: '#ff9a3c', signed: '#5fd36a', closed: '#8a93a8'};
+  var BASE_R = {company: 34, staff: 24, channel: 22, none: 18, client: 13};
+
+  function loadImg(n, src) {
+    if (!src) return; var im = new Image(); im.onload = function () { n.pic = im; }; im.src = src;
+  }
+  // ---------- graph
+  var byId = {}, nodes = data.nodes, links = [];
+  nodes.forEach(function (n, i) {
+    byId[n.id] = n; n.nb = [];
+    n.col = GLOW[n.kind === 'client' ? n.status : n.kind] || '#8a93a8';
+    n.r0 = BASE_R[n.kind] || 10; n.s = 1; n.a = 1; loadImg(n, n.img);
+    var ang = i * 2.399963, rad = 40 + 14 * Math.sqrt(i);         // sunflower start, no overlaps
+    n.x = Math.cos(ang) * rad; n.y = Math.sin(ang) * rad; n.vx = n.vy = 0;
+  });
+  data.links.forEach(function (l) {
+    var s = byId[l.s], t = byId[l.t]; if (!s || !t) return;
+    links.push({s: s, t: t, kind: l.kind || ''}); s.nb.push(t); t.nb.push(s);
+  });
+  var co = byId.co; if (co) { co.x = co.y = 0; co.fixed = true; }
+
+  // ---------- view
+  var W = 0, H = 0, dpr = 1, cam = {x: 0, y: 0, k: 1}, camT = {x: 0, y: 0, k: 1}, userK = 1, userX = 0, userY = 0;
+  function resize() {
+    dpr = window.devicePixelRatio || 1; W = wrap.clientWidth; H = wrap.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+  }
+  window.addEventListener('resize', resize); resize();
+  function toScreen(x, y) { return [(x - cam.x) * cam.k + W / 2, (y - cam.y) * cam.k + H / 2]; }
+  function toWorld(sx, sy) { return [(sx - W / 2) / cam.k + cam.x, (sy - H / 2) / cam.k + cam.y]; }
+
+  // ---------- focus state
+  var focus = null, focusSet = null, focusFar = 0, anchor = null, leaveTimer = null, dragNode = null, panning = null, moved = false, alpha = 1;
+  function setFocus(n, sx, sy) {
+    if (n === focus) return;
+    focus = n; clearTimeout(leaveTimer); alpha = Math.max(alpha, 0.5);
+    if (!n) { focusSet = null; anchor = null; camT.x = userX; camT.y = userY; camT.k = userK; return; }
+    focusSet = new Set([n]); n.nb.forEach(function (m) { focusSet.add(m); });
+    anchor = {sx: sx, sy: sy};                                      // keep the person under the mouse while zooming in
+    var far = 60; n.nb.forEach(function (m) { far = Math.max(far, Math.hypot(m.x - n.x, m.y - n.y)); });
+    far = far * 1.2 + 50; focusFar = far;                           // the circle after it spreads out, plus labels
+    camT.k = Math.max(userK, Math.min(userK * 1.35, Math.min(W, H) * 0.5 / far, 2.4));  // zoom in, but keep the whole circle on screen
+    var m = far * camT.k;                                           // don't anchor so close to an edge that the circle is cut off
+    anchor.sx = Math.max(Math.min(m, W / 2), Math.min(Math.max(W - m, W / 2), sx));
+    anchor.sy = Math.max(Math.min(m, H / 2), Math.min(Math.max(H - m, H / 2), sy));
+  }
+  function radius(n) { return n.r0 * n.s; }
+
+  // ---------- simulation
+  function tick() {
+    var i, j, a, b, dx, dy, d2, d, f, N = nodes.length;
+    for (i = 0; i < N; i++) {
+      a = nodes[i];
+      for (j = i + 1; j < N; j++) {
+        b = nodes[j]; dx = b.x - a.x; dy = b.y - a.y; d2 = dx * dx + dy * dy + 0.01;
+        if (d2 > 160000) continue;
+        d = Math.sqrt(d2); f = (a.r0 + b.r0) * 22 / d2;
+        var min = radius(a) + radius(b) + 14;                       // no overlap, grows with the focus zoom
+        if (d < min) f += (min - d) * 0.08 / d;
+        dx *= f; dy *= f; a.vx -= dx; a.vy -= dy; b.vx += dx; b.vy += dy;
+      }
+    }
+    links.forEach(function (l) {
+      var rest = (l.t.kind === 'client' || l.s.kind === 'client') ? 62 : 115;
+      if (focus && (l.s === focus || l.t === focus)) rest *= 1.2;   // spread the focused person's circle
+      dx = l.t.x - l.s.x; dy = l.t.y - l.s.y; d = Math.sqrt(dx * dx + dy * dy) || 1;
+      f = (d - rest) / d * 0.06; dx *= f; dy *= f;
+      l.s.vx += dx; l.s.vy += dy; l.t.vx -= dx; l.t.vy -= dy;
+    });
+    nodes.forEach(function (n) {
+      n.vx -= n.x * 0.002; n.vy -= n.y * 0.002;                      // gentle pull to the middle
+      if (n.fixed || n === dragNode) { n.vx = n.vy = 0; return; }
+      n.vx *= 0.82; n.vy *= 0.82;
+      var lim = 12; n.x += Math.max(-lim, Math.min(lim, n.vx * alpha)); n.y += Math.max(-lim, Math.min(lim, n.vy * alpha));
+    });
+    alpha = Math.max(0.25, alpha * 0.995);
+  }
+
+  // ---------- animation targets
+  function animate() {
+    nodes.forEach(function (n) {
+      var ts = 1, ta = 1;
+      if (focusSet) {
+        if (n === focus) { ts = 1.6; ta = 1; }
+        else if (focusSet.has(n)) { ts = 1.2; ta = 1; }
+        else { ts = 0.55; ta = 0.16; }
+      }
+      if (searchHits && !searchHits.has(n) && !focusSet) { ts = 0.7; ta = 0.25; }
+      n.s += (ts - n.s) * 0.12; n.a += (ta - n.a) * 0.12;
+    });
+    cam.k += (camT.k - cam.k) * 0.1;
+    if (focus && anchor) {                                            // camera follows so the person stays under the mouse
+      camT.x = focus.x - (anchor.sx - W / 2) / cam.k;
+      camT.y = focus.y - (anchor.sy - H / 2) / cam.k;
+    }
+    cam.x += (camT.x - cam.x) * 0.12; cam.y += (camT.y - cam.y) * 0.12;
+  }
+
+  // ---------- draw
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    ctx.lineCap = 'round';
+    links.forEach(function (l) {
+      var p = toScreen(l.s.x, l.s.y), q2 = toScreen(l.t.x, l.t.y);
+      var on = focus && (l.s === focus || l.t === focus);
+      var al = Math.min(l.s.a, l.t.a) * (on ? 0.95 : 0.4);
+      ctx.strokeStyle = on ? hexA(focus === l.s ? l.t.col : l.s.col, al) : 'rgba(120,140,200,' + al + ')';
+      ctx.lineWidth = on ? 2 : 1;
+      if (l.kind === 'became') ctx.setLineDash([5, 4]); else ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q2[0], q2[1]); ctx.stroke();
+      // arrow head at the target edge
+      var dx = q2[0] - p[0], dy = q2[1] - p[1], d = Math.sqrt(dx * dx + dy * dy) || 1, rr = radius(l.t) * cam.k + 3;
+      if (d > rr + 8) {
+        var ex = q2[0] - dx / d * rr, ey = q2[1] - dy / d * rr, ux = dx / d, uy = dy / d, sz = on ? 7 : 5;
+        ctx.setLineDash([]); ctx.fillStyle = ctx.strokeStyle; ctx.beginPath();
+        ctx.moveTo(ex, ey); ctx.lineTo(ex - ux * sz - uy * sz * 0.55, ey - uy * sz + ux * sz * 0.55);
+        ctx.lineTo(ex - ux * sz + uy * sz * 0.55, ey - uy * sz - ux * sz * 0.55); ctx.closePath(); ctx.fill();
+      }
+    });
+    ctx.setLineDash([]);
+    var order = nodes.slice().sort(function (a, b) { return a.a - b.a || a.s - b.s; });
+    order.forEach(function (n) {
+      var p = toScreen(n.x, n.y), r = radius(n) * cam.k;
+      if (p[0] < -60 || p[1] < -60 || p[0] > W + 60 || p[1] > H + 60) return;
+      ctx.globalAlpha = n.a;
+      ctx.shadowColor = n.col; ctx.shadowBlur = (n === focus ? 38 : 18) * Math.min(1.4, cam.k);
+      var g = ctx.createRadialGradient(p[0] - r * 0.3, p[1] - r * 0.35, r * 0.1, p[0], p[1], r);
+      g.addColorStop(0, lighten(n.col)); g.addColorStop(1, n.col);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 6.2832); ctx.fill();
+      ctx.shadowBlur = 0;
+      if (n.pic) {                                                    // head photo inside a coloured ring
+        var ir = Math.max(r - Math.max(2, r * 0.12), 1), iw = n.pic.width, ih = n.pic.height, sq = Math.min(iw, ih);
+        ctx.save(); ctx.beginPath(); ctx.arc(p[0], p[1], ir, 0, 6.2832); ctx.clip();
+        ctx.drawImage(n.pic, (iw - sq) / 2, (ih - sq) / 2, sq, sq, p[0] - ir, p[1] - ir, ir * 2, ir * 2); ctx.restore();
+      }
+      if (n === focus || (searchHits && searchHits.has(n))) {
+        ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p[0], p[1], r + 4, 0, 6.2832); ctx.stroke();
+      }
+      if (n.off) { ctx.strokeStyle = '#ff5d5d'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(p[0], p[1], r + 2, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]); }
+      // label: inside big nodes, below small ones
+      var big = r >= 17, fs = Math.max(10, Math.min(18, (big ? r * 0.52 : 11 * Math.sqrt(cam.k * n.s))));
+      var show = big || n.kind !== 'client' || cam.k * n.s > (nodes.length < 80 ? 0.5 : 0.85) || (focusSet && focusSet.has(n));
+      if (show && n.a > 0.3) {
+        var name = n.name;
+        if (big && name.length > 4 && n.kind !== 'company') name = name.slice(0, 4);
+        ctx.font = (n.kind === 'client' ? '' : '600 ') + fs + 'px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        if (big && !n.pic && ctx.measureText(name).width < r * 1.9) { ctx.fillStyle = '#fff'; ctx.fillText(name, p[0], p[1]); }
+        else { ctx.fillStyle = '#dfe6f7'; ctx.fillText(n.name, p[0], p[1] + r + fs * 0.9); }
+      }
+      ctx.globalAlpha = 1;
+    });
+  }
+  function hexA(h, a) { var v = parseInt(h.slice(1), 16); return 'rgba(' + (v >> 16) + ',' + (v >> 8 & 255) + ',' + (v & 255) + ',' + a + ')'; }
+  function lighten(h) { var v = parseInt(h.slice(1), 16), r = v >> 16, g = v >> 8 & 255, b = v & 255;
+    return 'rgb(' + Math.round(r + (255 - r) * .45) + ',' + Math.round(g + (255 - g) * .45) + ',' + Math.round(b + (255 - b) * .45) + ')'; }
+
+  function loop() {
+    if (wrap.clientWidth !== W || wrap.clientHeight !== H) resize();   // the admin sidebar or a scrollbar can change the width
+    tick(); animate(); draw(); placeCard(); requestAnimationFrame(loop);
+  }
+
+  // ---------- fit the whole graph on screen
+  function fit(now) {
+    for (var i = 0; i < 300 && now; i++) tick();
+    var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    nodes.forEach(function (n) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); });
+    userK = Math.min(1.6, Math.min(W / (x1 - x0 + 160), H / (y1 - y0 + 160)));
+    userX = (x0 + x1) / 2; userY = (y0 + y1) / 2;
+    camT.k = userK; camT.x = userX; camT.y = userY;
+    if (now) { cam.k = userK; cam.x = userX; cam.y = userY; }
+  }
+
+  // ---------- mouse
+  function pick(sx, sy) {
+    var best = null, bd = 1e9;
+    nodes.forEach(function (n) {
+      if (n.a < 0.3 && focusSet) return;
+      var p = toScreen(n.x, n.y), r = Math.max(radius(n) * cam.k, 8) + 3, dx = p[0] - sx, dy = p[1] - sy, d = dx * dx + dy * dy;
+      if (d < r * r && d < bd) { bd = d; best = n; }
+    });
+    // a faded node is still reachable if nothing in focus is under the mouse
+    if (!best && focusSet) nodes.forEach(function (n) {
+      var p = toScreen(n.x, n.y), r = Math.max(radius(n) * cam.k, 6) + 2, dx = p[0] - sx, dy = p[1] - sy, d = dx * dx + dy * dy;
+      if (d < r * r && d < bd) { bd = d; best = n; }
+    });
+    return best;
+  }
+  function pos(e) { var b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; }
+  function showTip(n, sx, sy) {
+    if (!n) { tip.style.display = 'none'; return; }
+    tip.innerHTML = '<b></b><div class="m"></div>';
+    tip.firstChild.textContent = n.name + (n.code ? '  ' + n.code : '') + (n.off ? '（已停用）' : '');
+    tip.lastChild.textContent = (n.sub || '') + (n.nb.length ? ' · 相关 ' + n.nb.length + ' 人' : '');
+    tip.style.display = 'block';
+    var x = Math.min(sx + 16, W - tip.offsetWidth - 8), y = sy + 18 > H - 70 ? sy - tip.offsetHeight - 12 : sy + 18;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  }
+  cv.addEventListener('mousemove', function (e) {
+    var p = pos(e);
+    if (dragNode) { var w = toWorld(p[0], p[1]); dragNode.x = w[0]; dragNode.y = w[1]; moved = true; alpha = 1; return; }
+    if (panning) {
+      var dx = (p[0] - panning.x) / cam.k, dy = (p[1] - panning.y) / cam.k; moved = moved || Math.abs(dx) + Math.abs(dy) > 2;
+      panning.x = p[0]; panning.y = p[1];
+      if (focus) setFocus(null);
+      userX -= dx; userY -= dy; cam.x -= dx; cam.y -= dy; camT.x = userX; camT.y = userY; return;
+    }
+    var n = pick(p[0], p[1]);
+    cv.classList.toggle('hand', !!(n && n.url));
+    showTip(n, p[0], p[1]);
+    if (n && (!card.node || n === card.node)) { clearTimeout(leaveTimer); leaveTimer = null; setFocus(n, p[0], p[1]); }
+    else if (focus && Math.hypot(p[0] - toScreen(focus.x, focus.y)[0], p[1] - toScreen(focus.x, focus.y)[1]) < focusFar * cam.k * 0.8) {
+      clearTimeout(leaveTimer); leaveTimer = null;                  // still inside this person's circle: keep it
+    }
+    else if (card.node) { clearTimeout(leaveTimer); leaveTimer = null; }
+    else if (focus && !leaveTimer) leaveTimer = setTimeout(function () { setFocus(null); leaveTimer = null; }, 650);
+  });
+  cv.addEventListener('mouseleave', function () { showTip(null); if (!dragNode && !panning && !card.node) setFocus(null); });
+  cv.addEventListener('mousedown', function (e) {
+    var p = pos(e), n = pick(p[0], p[1]); moved = false;
+    if (n && !n.fixed) { dragNode = n; cv.classList.add('drag'); }
+    else if (!n) { panning = {x: p[0], y: p[1]}; cv.classList.add('drag'); }
+    else panning = null;
+    cv._down = n; cv._on = true;
+  });
+  window.addEventListener('mouseup', function () {
+    var n = cv._down, on = cv._on; cv._down = null; cv._on = false;
+    if (n && !moved) openCard(n);
+    else if (on && !n && !moved && card.node) { closeCard(); setFocus(null); }
+    dragNode = null; panning = null; cv.classList.remove('drag');
+  });
+  cv.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var p = pos(e), w = toWorld(p[0], p[1]), f = Math.exp(-e.deltaY * 0.0015);
+    setFocus(null);
+    userK = Math.max(0.2, Math.min(4, cam.k * f));
+    cam.k = camT.k = userK;
+    cam.x = camT.x = userX = w[0] - (p[0] - W / 2) / userK;
+    cam.y = camT.y = userY = w[1] - (p[1] - H / 2) / userK;
+  }, {passive: false});
+  // touch: tap a person to focus, tap again to open
+  cv.addEventListener('touchstart', function (e) {
+    if (e.touches.length !== 1) return;
+    var t = e.touches[0], b = cv.getBoundingClientRect(), sx = t.clientX - b.left, sy = t.clientY - b.top, n = pick(sx, sy);
+    if (n) { e.preventDefault(); if (focus === n) openCard(n); else { setFocus(n, sx, sy); showTip(n, sx, sy); } }
+    else { closeCard(); setFocus(null); showTip(null); }
+  }, {passive: false});
+
+  // ---------- person card: upload a head photo, open the record
+  var card = {el: document.getElementById('fvn-card'), node: null};
+  var cAv = card.el.querySelector('.av'), cIn = card.el.querySelector('input'), cErr = card.el.querySelector('.err'), cOp = card.el.querySelector('.op');
+  var cUp = card.el.querySelector('.up'), csrf = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value;
+  function paintCard() {
+    var n = card.node; card.el.querySelector('.nm').textContent = n.name + (n.code ? '  ' + n.code : '');
+    card.el.querySelector('.sb').textContent = n.sub || '';
+    cAv.style.setProperty('--c', n.col);
+    cAv.style.backgroundImage = n.img ? 'url("' + n.img.replace(/"/g, '%22') + '")' : 'none';
+    cAv.textContent = n.img ? '' : (n.name || '?').slice(0, 1);
+    var canUp = n.kind === 'client' || n.kind === 'staff' || n.kind === 'channel';
+    cUp.style.display = canUp ? '' : 'none'; cAv.style.cursor = canUp ? 'pointer' : 'default';
+    cUp.textContent = n.img ? '更换头像' : '上传头像';
+    cOp.style.display = n.url ? '' : 'none'; cOp.href = n.url || '#';
+    cErr.style.display = 'none';
+  }
+  function placeCard() {
+    if (!card.node) return; var p = toScreen(card.node.x, card.node.y), r = radius(card.node) * cam.k;
+    var w = card.el.offsetWidth, h = card.el.offsetHeight, x = p[0] + r + 18, y = p[1] - h / 2;
+    if (x + w > W - 8) x = p[0] - r - 18 - w;
+    x = Math.round(Math.max(8, x)); y = Math.round(Math.max(8, Math.min(H - h - 8, y)));
+    if (card.at && Math.abs(card.at[0] - x) + Math.abs(card.at[1] - y) < 6) return;   // don't jitter under the mouse
+    card.at = [x, y]; card.el.style.left = x + 'px'; card.el.style.top = y + 'px';
+  }
+  function openCard(n) {
+    if (n.kind === 'company') return;
+    card.node = n; showTip(null); var p = toScreen(n.x, n.y); setFocus(n, p[0], p[1]);
+    paintCard(); card.el.style.display = 'block'; card.at = null; placeCard();
+  }
+  function closeCard() { card.node = null; card.el.style.display = 'none'; }
+  card.el.querySelector('.x').onclick = function () { closeCard(); setFocus(null); };
+  cUp.onclick = cAv.onclick = function () { if (cUp.style.display !== 'none') cIn.click(); };
+  function shrink(file, done) {                                       // square crop, 256 px JPEG: small and quick to load
+    var url = URL.createObjectURL(file), im = new Image();
+    im.onload = function () {
+      var c = document.createElement('canvas'), sq = Math.min(im.width, im.height); c.width = c.height = 256;
+      c.getContext('2d').drawImage(im, (im.width - sq) / 2, (im.height - sq) / 2, sq, sq, 0, 0, 256, 256);
+      URL.revokeObjectURL(url); c.toBlob(function (b) { done(b); }, 'image/jpeg', 0.88);
+    };
+    im.onerror = function () { URL.revokeObjectURL(url); done(null); };
+    im.src = url;
+  }
+  cIn.onchange = function () {
+    var n = card.node, f = cIn.files[0]; cIn.value = ''; if (!n || !f) return;
+    cUp.textContent = '上传中…'; cUp.disabled = true;
+    shrink(f, function (blob) {
+      if (!blob) { fail('无法读取这张图片'); return; }
+      if (!window.FVN_AVATAR) { var u = URL.createObjectURL(blob); n.img = u; loadImg(n, u); cUp.disabled = false; paintCard(); return; }  // offline preview
+      var fd = new FormData(); fd.append('id', n.id); fd.append('file', blob, 'avatar.jpg');
+      fetch(window.FVN_AVATAR, {method: 'POST', body: fd, headers: {'X-CSRFToken': csrf}, credentials: 'same-origin'})
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || '上传失败'); return j; }); })
+        .then(function (j) { n.img = j.url; loadImg(n, j.url); cUp.disabled = false; if (card.node === n) paintCard(); })
+        .catch(function (e) { fail(e.message || '上传失败'); });
+    });
+    function fail(m) { cUp.disabled = false; paintCard(); cErr.textContent = m; cErr.style.display = 'block'; }
+  };
+
+  // ---------- search
+  var searchHits = null;
   q.addEventListener('input', function () {
     var v = q.value.trim().toLowerCase();
-    var all = Array.prototype.slice.call(lis()).reverse();   // children first
-    all.forEach(function (li) {
-      if (!v) { li.classList.remove('fvt-hide'); return; }
-      var hit = own(li).toLowerCase().indexOf(v) >= 0 && !li.classList.contains('fvt-empty');
-      var child = li.querySelector('li:not(.fvt-hide)');
-      li.classList.toggle('fvt-hide', !(hit || child));
-      if (child) { var d = li.querySelector(':scope>details'); if (d) d.open = true; }
-    });
+    if (!v) { searchHits = null; setFocus(null); return; }
+    searchHits = new Set(nodes.filter(function (n) { return ((n.name || '') + ' ' + (n.search || '') + ' ' + (n.code || '')).toLowerCase().indexOf(v) >= 0; }));
+    var first = searchHits.values().next().value;
+    if (first && searchHits.size === 1) { var p = toScreen(first.x, first.y); setFocus(null); setFocus(first, W / 2, H / 2); }
+    else setFocus(null);
   });
-  document.getElementById('fvt-open').onclick = function () { root.querySelectorAll('details').forEach(function (d) { d.open = true; }); };
-  document.getElementById('fvt-close').onclick = function () {
-    root.querySelectorAll('li.fvt-p>details').forEach(function (d) { d.open = !!d.querySelector('li.fvt-p'); });
-  };
+  document.getElementById('fvn-fit').onclick = function () { q.value = ''; searchHits = null; setFocus(null); fit(false); };
+
+  fit(true);
+  window.__fvn = {nodes: nodes, toScreen: toScreen, focus: function (id) { var n = byId[id], p = toScreen(n.x, n.y); setFocus(n, p[0], p[1]); }, fit: fit};
+  loop();
 })();
 </script>
 {% endblock %}

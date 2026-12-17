@@ -1,82 +1,54 @@
-"""关系图 (company only): every consultant with their clients, and under a client who became a 推荐渠道,
-that person's own clients and recruits, and so on. Click a name to open the client / consultant."""
+"""关系图 (company only): a network graph of every consultant and their clients. A client who became a 推荐渠道
+links on to that person's own clients and recruits. Click a name to open the client / consultant."""
 from collections import defaultdict
 
 from django.urls import reverse
-from django.utils import timezone
-from django.utils.html import format_html, format_html_join, mark_safe
 
 from .models import Application, Consultant, Referral
 
-ST_COLOR = {"new": "#1565c0", "contacted": "#00838f", "meeting": "#6a1b9a", "proposal": "#b26a00", "signed": "#2e7d32", "closed": "#757575"}
 
 
-def build():
-    today = timezone.localdate()
+def build_graph():
+    """Nodes and links for the network 关系图: company in the middle, consultants around it, their clients around them.
+    A client who became a 推荐渠道 is linked to the consultant record they became; consultants they recruited hang off them."""
     people = {c.pk: c for c in Consultant.objects.all().order_by("code")}
-    kids = defaultdict(list)            # consultant pk -> consultants they introduced
-    for c in people.values():
-        if c.parent_id in people and c.parent_id != c.pk: kids[c.parent_id].append(c)
-    leads = defaultdict(list)           # consultant pk (or None) -> their clients
-    for r in Referral.objects.exclude(status="released").order_by("-created_at"):
-        leads[r.consultant_id].append(r)
-    from_client = {}                    # referral pk -> the consultant this client became (推荐新顾问 with 从我的客户中选择)
-    became = {}                         # consultant pk -> the client record they came from
+    leads = Referral.objects.exclude(status="released").order_by("-created_at")
+    became = {}                          # consultant pk -> client pk they came from
     for a in Application.objects.filter(status="approved", referral__isnull=False, consultant__isnull=False):
-        from_client[a.referral_id] = people.get(a.consultant_id)
         became[a.consultant_id] = a.referral_id
-
-    def team_size(c, seen):
-        n, s = len(leads[c.pk]), sum(1 for r in leads[c.pk] if r.status == "signed")
-        for k in kids[c.pk]:
-            if k.pk in seen: continue
-            seen.add(k.pk); a, b = team_size(k, seen); n += a; s += b
-        return n, s
-
-    def lead_li(r, seen):
-        late = (today - r.next_date).days if r.next_date and r.status not in ("signed", "closed") else None
-        nxt = "" if late is None else format_html(' · <span style="color:{}">下次跟进 {}{}</span>',
-            "#b26a00" if late == 0 else "inherit", f"{r.next_date:%m-%d}", "（今天）" if late == 0 else "")
-        deal = format_html(" · {}", f"{r.currency} {r.amount:,.0f}") if r.status == "signed" and r.amount else ""
-        line = format_html('<span class="fvt-ico">●</span><a href="{}">{}</a> <span class="fvt-m">{}{}</span> '
-                           '<span class="fvt-st" style="background:{}">{}</span>{}{}',
-                           reverse("admin:consultants_referral_change", args=[r.pk]), r.student_name or r.parent_name or "客户",
-                           f"家长 {r.parent_name} · " if r.parent_name and r.student_name else "", r.phone or "",
-                           ST_COLOR.get(r.status, "#757575"), r.get_status_display(), nxt, deal)
-        sub = from_client.get(r.pk)
-        if sub and sub.pk not in seen:   # this client became a 推荐渠道: their own team sits under them
-            seen.add(sub.pk)
-            return format_html('<li class="fvt-r">{}<ul>{}</ul></li>', line, person_li(sub, seen, via_client=True))
-        return format_html('<li class="fvt-r">{}</li>', line)
-
-    def person_li(c, seen, via_client=False):
-        n, s = team_size(c, set([c.pk]))
-        own = len(leads[c.pk])
-        down = [k for k in kids[c.pk] if k.pk not in seen and not (became.get(k.pk) and any(r.pk == became[k.pk] for r in leads[c.pk]))]
-        for k in down: seen.add(k.pk)
-        children = [lead_li(r, seen) for r in leads[c.pk]] + [person_li(k, seen) for k in down]
-        tag = format_html('<span class="fvt-tag fvt-{}">{}</span>', c.kind, c.get_kind_display())
-        off = mark_safe(' <span class="fvt-off">已停用</span>') if not c.active else ""
-        orig = ""
-        if became.get(c.pk) and not via_client:
-            orig = format_html(' · 原为客户 <a href="{}">查看</a>', reverse("admin:consultants_referral_change", args=[became[c.pk]]))
-        stats = f"客户 {own}" + (f" · 含下线共 {n} · 已签约 {s}" if n != own else f" · 已签约 {s}")
-        head = format_html('{}<a href="{}"><b>{}</b></a> <code>{}</code>{} <span class="fvt-m">{}</span>{}',
-                           tag, reverse("admin:consultants_consultant_change", args=[c.pk]), c.name_zh, c.code, off, stats, orig)
-        body = format_html("<ul>{}</ul>", format_html_join("", "{}", ((x,) for x in children))) if children else mark_safe('<ul><li class="fvt-empty">暂无客户</li></ul>')
-        return format_html('<li class="fvt-p"><details open><summary>{}</summary>{}</details></li>', head, body)
-
-    seen = set()
-    roots = [c for c in people.values() if c.parent_id not in people or c.parent_id == c.pk]
-    for c in roots: seen.add(c.pk)
-    items = [person_li(c, seen) for c in roots]
-    left = [c for c in people.values() if c.pk not in seen]   # safety net (e.g. a loop): never hide anyone
-    for c in left: seen.add(c.pk)
-    items += [person_li(c, seen) for c in left]
-    if leads[None]:
-        items.append(format_html('<li class="fvt-p"><details open><summary><span class="fvt-tag fvt-none">未分派</span><b>公司未分派的客户</b> '
-                                 '<span class="fvt-m">客户 {}</span></summary><ul>{}</ul></details></li>',
-                                 len(leads[None]), format_html_join("", "{}", ((lead_li(r, seen),) for r in leads[None]))))
+    nodes, links = [{"id": "co", "kind": "company", "name": "Summit Brilliance", "sub": f"顾问 {len(people)} 位"}], []
+    n_lead, n_signed = defaultdict(int), defaultdict(int)
+    lead_ids = set()
+    for r in leads:
+        lead_ids.add(r.pk)
+        n_lead[r.consultant_id] += 1
+        if r.status == "signed": n_signed[r.consultant_id] += 1
+        sub = r.get_status_display()
+        if r.status == "signed" and r.amount: sub += f" · {r.currency} {r.amount:,.0f}"
+        nodes.append({"id": f"r{r.pk}", "kind": "client", "status": r.status,
+                      "name": r.student_name or r.parent_name or "客户", "sub": sub,
+                      "search": " ".join(x for x in (r.student_name, r.parent_name, r.phone) if x),
+                      "img": r.avatar.url if r.avatar else "",
+                      "url": reverse("admin:consultants_referral_change", args=[r.pk])})
+        links.append({"s": f"c{r.consultant_id}" if r.consultant_id in people else "none", "t": f"r{r.pk}"})
+    n_none = sum(1 for l in links if l["s"] == "none")
+    if n_none:
+        nodes.append({"id": "none", "kind": "none", "name": "未分派客户", "sub": f"客户 {n_none}"})
+        links.append({"s": "co", "t": "none"})
+    for c in people.values():
+        nodes.append({"id": f"c{c.pk}", "kind": c.kind if c.kind in ("staff", "channel") else "staff", "name": c.name_zh, "code": c.code,
+                      "off": not c.active, "sub": f"{c.get_kind_display()} · 客户 {n_lead[c.pk]} · 已签约 {n_signed[c.pk]}",
+                      "search": f"{c.name_zh} {c.code} {c.phone}",
+                      "img": c.photo.url if c.photo else "",
+                      "url": reverse("admin:consultants_consultant_change", args=[c.pk])})
+        src = became.get(c.pk)
+        if src in lead_ids:              # this consultant used to be that client
+            links.append({"s": f"r{src}", "t": f"c{c.pk}", "kind": "became"})
+        elif c.parent_id in people and c.parent_id != c.pk:
+            links.append({"s": f"c{c.parent_id}", "t": f"c{c.pk}"})
+        else:
+            links.append({"s": "co", "t": f"c{c.pk}"})
+    nodes[0]["sub"] = f"顾问 {len(people)} 位 · 客户 {len(lead_ids)} 位"
     totals = {"people": len(people), "channel": sum(1 for c in people.values() if c.kind == "channel"),
-              "leads": sum(len(v) for v in leads.values()), "signed": sum(1 for v in leads.values() for r in v if r.status == "signed")}
-    return format_html_join("", "{}", ((x,) for x in items)), totals
+              "leads": len(lead_ids), "signed": sum(n_signed.values())}
+    return {"nodes": nodes, "links": links}, totals

@@ -412,7 +412,7 @@ class LeadAdmin(admin.ModelAdmin):
         return super().has_change_permission(request, obj)
 
     def get_fieldsets(self, request, obj=None):
-        fs = [("服务对象（学生）", {"fields": ("student_name", "gender", "id_last4", "grade", "school")}),
+        fs = [("服务对象（学生）", {"fields": ("student_name", "gender", "id_last4", "grade", "school", "avatar")}),
               ("客户（家长）", {"fields": ("parent_name", "phone", "wechat", "email", "interest")}),
               ("来源", {"fields": ("coop_type", "coop_name")}),
               ("跟进", {"fields": ("status", "next_date", "notes")}),
@@ -914,12 +914,39 @@ class TeamTreeAdmin(admin.ModelAdmin):
     def has_change_permission(self, request, obj=None): return False
     def has_delete_permission(self, request, obj=None): return False
 
+    def get_urls(self):
+        from django.urls import path
+        return [path("avatar/", self.admin_site.admin_view(self.avatar_view), name="consultants_teamtree_avatar")] + super().get_urls()
+
+    def avatar_view(self, request):
+        """关系图: upload a head photo for a consultant (c<pk>) or a client (r<pk>). The page shrinks it to 256 px first."""
+        import uuid
+        from django.core.exceptions import PermissionDenied
+        from django.http import JsonResponse
+        from django.shortcuts import get_object_or_404
+        if not request.user.is_superuser: raise PermissionDenied
+        if request.method != "POST": return JsonResponse({"error": "POST only"}, status=405)
+        f, who = request.FILES.get("file"), request.POST.get("id", "")
+        ext = (f.name.rsplit(".", 1)[-1] if f and "." in f.name else "").lower()
+        if not f or ext not in ("jpg", "jpeg", "png", "webp") or f.size > 2 * 1024 * 1024:
+            return JsonResponse({"error": "请选择 2MB 以内的 jpg / png / webp 图片"}, status=400)
+        if who[:1] == "c": obj, field = get_object_or_404(Consultant, pk=who[1:]), "photo"
+        elif who[:1] == "r": obj, field = get_object_or_404(Referral, pk=who[1:]), "avatar"
+        else: return JsonResponse({"error": "bad id"}, status=400)
+        old = getattr(obj, field).name
+        getattr(obj, field).save(f"{uuid.uuid4().hex}.{ext}", f, save=False)   # random name: the folder is public
+        obj.save(update_fields=[field, "updated_at"])
+        if old and old != getattr(obj, field).name:
+            try: getattr(obj, field).storage.delete(old)
+            except Exception: pass
+        return JsonResponse({"url": getattr(obj, field).url})
+
     def changelist_view(self, request, extra_context=None):
         from django.core.exceptions import PermissionDenied
         if not request.user.is_superuser: raise PermissionDenied
-        from .tree import build
-        tree, totals = build()
-        ctx = {**self.admin_site.each_context(request), "title": "关系图", "opts": self.model._meta, "tree": tree, "totals": totals}
+        from .tree import build_graph
+        graph, totals = build_graph()
+        ctx = {**self.admin_site.each_context(request), "title": "关系图", "opts": self.model._meta, "graph": graph, "totals": totals}
         return TemplateResponse(request, "admin/consultants/tree.html", ctx)
 
 
