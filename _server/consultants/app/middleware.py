@@ -25,7 +25,15 @@ class ConsultantMiddleware:
             translation.activate(ADMIN_LANGUAGE)
             request.LANGUAGE_CODE = ADMIN_LANGUAGE
         try:
-            response = self.get_response(request)
+            response = None
+            if admin_page:
+                try:
+                    from .menu import home_redirect
+                    response = home_redirect(request)  # no 后台 home page: straight to 客户 (menu.py)
+                except Exception:
+                    import logging
+                    logging.getLogger(__name__).exception("home redirect")
+            response = response or self.get_response(request)
             if admin_page:
                 try:
                     from .menu import add_header_bell, add_sidebar_style, add_trash_button
