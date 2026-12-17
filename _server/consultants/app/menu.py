@@ -92,10 +92,15 @@ def add_trash_button(request, response):
     if response.has_header("Content-Length"): response["Content-Length"] = str(len(html))
 
 
-ICONS = {"Referral": "👥", "Enquiry": "📩", "咨询查询": "📩", "Message": "💬", "Survey": "📝", "LeadReport": "📊",
-         "团队成员": "🧑‍💼", "常见问题": "❓", "TeamTree": "🌳", "Consultant": "🪪", "ReferralLog": "🕘", "Application": "🤝",
+ICONS = {"Home": "🏠", "Referral": "👥", "Enquiry": "📩", "咨询查询": "📩", "Message": "💬", "Survey": "📝", "LeadReport": "📊",
+         "团队成员": "🧑‍💼", "常见问题": "❓", "网站：团队介绍": "🧑‍💼", "网站：常见问题": "❓", "TeamTree": "🌳", "Consultant": "🪪", "ReferralLog": "🕘", "Application": "🤝",
          "Reward": "📄", "TwoFactor": "🔐", "LoginAttempt": "🚪", "User": "👤", "Group": "👪"}
-COMMON = ("Referral", "Enquiry", "Message", "Survey", "LeadReport")  # 常用, in this order; everything else goes under 其他
+COMMON = ("Home", "Referral", "Enquiry", "Message", "Survey", "TeamTree", "LeadReport")
+NAMES = {  # clearer menu names (the pages themselves keep their titles)
+    "Referral": "客户", "Enquiry": "网站咨询", "咨询查询": "网站咨询", "Message": "请示公司", "Survey": "问卷预约", "LeadReport": "业绩",
+    "团队成员": "网站：团队介绍", "常见问题": "网站：常见问题", "Consultant": "顾问名单", "TwoFactor": "登录安全（验证码）",
+    "ReferralLog": "客户修改记录", "Reward": "升学时间表（PDF）", "User": "后台帐号", "Group": "权限组",
+}  # 常用, in this order; everything else goes under 其他
 
 
 def group(app_list):
@@ -105,6 +110,12 @@ def group(app_list):
         for m in app.get("models", []):
             (common if m.get("object_name") in COMMON else rest).append(m)
     if not common: return app_list
+    from django.urls import reverse
+    common.append({"name": "主页（今日待办）", "object_name": "Home", "admin_url": reverse("admin:index"), "view_only": True})
+    for m in common + rest:
+        if m.get("object_name") == "Consultant" and str(m.get("name")) != "销售顾问": continue  # a consultant's own 顾问账户设置
+        new = NAMES.get(m.get("object_name")) or NAMES.get(str(m.get("name")))
+        if new: m["name"] = new
     common.sort(key=lambda m: COMMON.index(m["object_name"]))
     for m in common + rest:  # an icon in front of each page name
         ic = ICONS.get(m.get("object_name")) or ICONS.get(str(m.get("name")))
@@ -157,6 +168,8 @@ SIDEBAR = b"""<style>
 #nav-sidebar .app-fv_other:not(.fv-open) tbody{display:none}
 </style>
 <script>document.addEventListener('DOMContentLoaded',function(){
+var h=document.querySelector('#nav-sidebar tr.model-home');
+if(h&&location.pathname!==h.querySelector('a').getAttribute('href'))h.classList.remove('current-model');
 var m=document.querySelector('#nav-sidebar .app-fv_other');if(!m)return;
 if(m.querySelector('.current-model'))m.classList.add('fv-open');
 var a=m.querySelector('caption a');if(a)a.addEventListener('click',function(e){e.preventDefault();m.classList.toggle('fv-open');});
