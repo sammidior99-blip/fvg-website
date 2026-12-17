@@ -880,9 +880,9 @@ class TeamTreeAdmin(admin.ModelAdmin):
     def changelist_view(self, request, extra_context=None):
         from django.core.exceptions import PermissionDenied
         if not request.user.is_superuser: raise PermissionDenied
-        from .tree import build
-        tree, totals = build()
-        ctx = {**self.admin_site.each_context(request), "title": "关系图", "opts": self.model._meta, "tree": tree, "totals": totals}
+        from .tree import build_graph
+        graph, totals = build_graph()
+        ctx = {**self.admin_site.each_context(request), "title": "关系图", "opts": self.model._meta, "graph": graph, "totals": totals}
         return TemplateResponse(request, "admin/consultants/tree.html", ctx)
 
 
