@@ -8,7 +8,7 @@ from consultants import notify
 
 
 class Command(BaseCommand):
-    help = "E-mail consultants their overdue / due-today follow-ups and protection periods ending soon; e-mail the company a summary."
+    help = "E-mail consultants their due-today follow-ups and protection periods ending soon; e-mail the company a summary."
 
     def add_arguments(self, p):
         p.add_argument("--dry-run", action="store_true")

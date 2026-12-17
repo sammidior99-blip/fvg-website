@@ -36,7 +36,7 @@ def build():
     def lead_li(r, seen):
         late = (today - r.next_date).days if r.next_date and r.status not in ("signed", "closed") else None
         nxt = "" if late is None else format_html(' · <span style="color:{}">下次跟进 {}{}</span>',
-            "#c62828" if late > 0 else "#b26a00" if late == 0 else "inherit", f"{r.next_date:%m-%d}", f"（逾期 {late} 天）" if late > 0 else "（今天）" if late == 0 else "")
+            "#b26a00" if late == 0 else "inherit", f"{r.next_date:%m-%d}", "（今天）" if late == 0 else "")
         deal = format_html(" · {}", f"{r.currency} {r.amount:,.0f}") if r.status == "signed" and r.amount else ""
         line = format_html('<span class="fvt-ico">●</span><a href="{}">{}</a> <span class="fvt-m">{}{}</span> '
                            '<span class="fvt-st" style="background:{}">{}</span>{}{}',
