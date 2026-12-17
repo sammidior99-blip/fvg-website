@@ -92,6 +92,9 @@ def add_trash_button(request, response):
     if response.has_header("Content-Length"): response["Content-Length"] = str(len(html))
 
 
+ICONS = {"Referral": "👥", "Enquiry": "📩", "咨询查询": "📩", "Message": "💬", "Survey": "📝", "LeadReport": "📊",
+         "团队成员": "🧑‍💼", "常见问题": "❓", "TeamTree": "🌳", "Consultant": "🪪", "ReferralLog": "🕘", "Application": "🤝",
+         "Reward": "📄", "TwoFactor": "🔐", "LoginAttempt": "🚪", "User": "👤", "Group": "👪"}
 COMMON = ("Referral", "Enquiry", "Message", "Survey", "LeadReport")  # 常用, in this order; everything else goes under 其他
 
 
@@ -103,6 +106,9 @@ def group(app_list):
             (common if m.get("object_name") in COMMON else rest).append(m)
     if not common: return app_list
     common.sort(key=lambda m: COMMON.index(m["object_name"]))
+    for m in common + rest:  # an icon in front of each page name
+        ic = ICONS.get(m.get("object_name")) or ICONS.get(str(m.get("name")))
+        if ic and not str(m.get("name", "")).startswith(ic): m["name"] = f"{ic} {m['name']}"
     out = [{"name": "常用", "app_label": "fv_common", "app_url": common[0].get("admin_url") or "", "has_module_perms": True, "models": common}]
     if rest: out.append({"name": "其他", "app_label": "fv_other", "app_url": rest[0].get("admin_url") or "", "has_module_perms": True, "models": rest})
     return out
@@ -134,4 +140,34 @@ def add_header_bell(request, response):
                        reverse("admin:consultants_referral_changelist"), n, style, n).encode()
     j = i + len(b'<div id="user-tools">')
     response.content = html[:j] + bell + html[j:]
+    if response.has_header("Content-Length"): response["Content-Length"] = str(len(response.content))
+
+
+SIDEBAR = b"""<style>
+#nav-sidebar #nav-filter{display:none}
+#nav-sidebar .addlink{display:none}
+#nav-sidebar .module caption{padding:10px 14px}
+#nav-sidebar .module th{padding:0}
+#nav-sidebar .module th a{display:block;padding:11px 16px;font-size:14px}
+#nav-sidebar .module td{padding:0}
+#nav-sidebar .current-model th a{font-weight:700}
+#nav-sidebar .app-fv_other caption a{cursor:pointer}
+#nav-sidebar .app-fv_other caption a:after{content:" \\25B8";float:right}
+#nav-sidebar .app-fv_other.fv-open caption a:after{content:" \\25BE"}
+#nav-sidebar .app-fv_other:not(.fv-open) tbody{display:none}
+</style>
+<script>document.addEventListener('DOMContentLoaded',function(){
+var m=document.querySelector('#nav-sidebar .app-fv_other');if(!m)return;
+if(m.querySelector('.current-model'))m.classList.add('fv-open');
+var a=m.querySelector('caption a');if(a)a.addEventListener('click',function(e){e.preventDefault();m.classList.toggle('fv-open');});
+});</script>"""
+
+
+def add_sidebar_style(request, response):
+    """Left menu, simpler: no filter box, no 增加 links, roomier rows, 其他 folded until clicked."""
+    if response.status_code != 200 or getattr(response, "streaming", False): return
+    if not response.get("Content-Type", "").startswith("text/html"): return
+    html = response.content
+    if b'id="nav-sidebar"' not in html or b"</head>" not in html: return
+    response.content = html.replace(b"</head>", SIDEBAR + b"</head>", 1)
     if response.has_header("Content-Length"): response["Content-Length"] = str(len(response.content))
