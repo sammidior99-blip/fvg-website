@@ -106,3 +106,32 @@ def group(app_list):
     out = [{"name": "常用", "app_label": "fv_common", "app_url": common[0].get("admin_url") or "", "has_module_perms": True, "models": common}]
     if rest: out.append({"name": "其他", "app_label": "fv_other", "app_url": rest[0].get("admin_url") or "", "has_module_perms": True, "models": rest})
     return out
+
+
+def add_header_bell(request, response):
+    """🔔 in the 后台 header on every page: clients to follow up or meet tomorrow / the day after (opens that list)."""
+    if request.method != "GET" or response.status_code != 200 or getattr(response, "streaming", False): return
+    if not response.get("Content-Type", "").startswith("text/html"): return
+    user = getattr(request, "user", None)
+    if not (user and user.is_authenticated and user.is_staff): return
+    html = response.content
+    i = html.find(b'<div id="user-tools">')
+    if i < 0: return
+    from datetime import timedelta
+    from django.contrib import admin
+    from django.urls import reverse
+    from django.utils import timezone
+    from django.utils.html import format_html
+    from .models import Referral
+    ma = admin.site._registry.get(Referral)
+    if ma is None or not ma.has_view_permission(request): return
+    t = timezone.localdate()
+    n = ma.get_queryset(request).exclude(status__in=["signed", "closed", "released"]).filter(
+        next_date__gt=t, next_date__lte=t + timedelta(days=2)).count()
+    style = ("margin-right:10px;padding:2px 10px;border-radius:999px;text-decoration:none;"
+             + ("background:#d4a017;color:#111;font-weight:700" if n else "border:1px solid rgba(255,255,255,.35);color:inherit"))
+    bell = format_html('<a href="{}?due=soon" title="明天 / 后天要跟进或会面：{} 位" style="{}">🔔 {}</a>',
+                       reverse("admin:consultants_referral_changelist"), n, style, n).encode()
+    j = i + len(b'<div id="user-tools">')
+    response.content = html[:j] + bell + html[j:]
+    if response.has_header("Content-Length"): response["Content-Length"] = str(len(response.content))

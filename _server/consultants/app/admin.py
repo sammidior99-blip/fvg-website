@@ -307,13 +307,14 @@ class DueFilter(admin.SimpleListFilter):
     title, parameter_name = "跟进提醒", "due"
 
     def lookups(self, request, model_admin):
-        return (("today", "今天要跟进"), ("week", "未来 7 天"), ("none", "未定跟进日期"))  # 逾期 removed at the owner's request
+        return (("today", "今天要跟进"), ("soon", "🔔 明天 / 后天"), ("week", "未来 7 天"), ("none", "未定跟进日期"))  # 逾期 removed at the owner's request
 
     def queryset(self, request, qs):
         v, t = self.value(), timezone.localdate()
         if not v: return qs
         qs = qs.exclude(status__in=["signed", "closed", "released"])
         if v == "today": return qs.filter(next_date=t)
+        if v == "soon": return qs.filter(next_date__gt=t, next_date__lte=t + timedelta(days=2))
         if v == "week": return qs.filter(next_date__gt=t, next_date__lte=t + timedelta(days=7))
         if v == "none": return qs.filter(next_date__isnull=True)
         return qs
@@ -355,7 +356,7 @@ class LeadAdmin(admin.ModelAdmin):
     form = LeadForm
     list_display = ("student_name", "phone", "consultant", "status_tag", "next_col")  # 简化: fewer columns
     list_display_links = ("student_name",)
-    list_filter = (StageFilter, DueFilter)  # 简化: only 进度 and 跟进提醒
+    list_filter = (StageFilter, DueFilter, "coop_type")  # 简化: 进度, 跟进提醒, 合作方式
     search_fields = ("student_name", "parent_name", "phone", "wechat", "email", "coop_name", "notes")
     change_list_template = "admin/consultants/referral_change_list.html"  # quick tabs, big search, filters folded away
     TABS = (("全部", ""), ("今天要跟进", "due=today"), ("新报备", "stage=new"), ("跟进中", "stage=active"), ("已签约", "stage=signed"))
@@ -364,7 +365,11 @@ class LeadAdmin(admin.ModelAdmin):
         cur = "&".join(f"{k}={v}" for k, v in request.GET.items() if k in ("due", "stage"))
         tabs = [{"label": a, "url": "?" + b if b else request.path, "on": b == cur} for a, b in self.TABS]
         others = [k for k in request.GET if k not in ("due", "stage", "q", "o", "p")]
-        return super().changelist_view(request, {**(extra_context or {}), "fv_tabs": tabs, "fv_filters_open": bool(others)})
+        t = timezone.localdate()
+        soon = self.get_queryset(request).exclude(status__in=["signed", "closed", "released"]).filter(
+            next_date__gt=t, next_date__lte=t + timedelta(days=2)).count()  # 🔔 follow-ups / meetings tomorrow or the day after
+        bell = {"n": soon, "url": "?due=soon", "on": cur == "due=soon"}
+        return super().changelist_view(request, {**(extra_context or {}), "fv_tabs": tabs, "fv_bell": bell, "fv_filters_open": bool(others)})
 
     def get_actions(self, request):
         return super().get_actions(request) if request.user.is_superuser else {}  # 简化: no tick boxes for consultants
@@ -458,8 +463,10 @@ class LeadAdmin(admin.ModelAdmin):
     @admin.display(description="下次跟进日期", ordering="next_date")
     def next_col(self, obj):
         if not obj.next_date: return "—"
-        if obj.next_date == timezone.localdate() and obj.status not in ("signed", "closed", "released"):
-            return format_html('<b style="color:#b26a00">{}（今天）</b>', f"{obj.next_date:%Y-%m-%d}")
+        days = (obj.next_date - timezone.localdate()).days
+        if obj.status not in ("signed", "closed", "released"):
+            if days == 0: return format_html('<b style="color:#b26a00">{}（今天）</b>', f"{obj.next_date:%Y-%m-%d}")
+            if days in (1, 2): return format_html('<b style="color:#d4a017">🔔 {}（{}）</b>', f"{obj.next_date:%Y-%m-%d}", "明天" if days == 1 else "后天")
         return f"{obj.next_date:%Y-%m-%d}"  # no 逾期 marking (removed at the owner's request)
 
     @admin.display(description="报备时间", ordering="created_at")
