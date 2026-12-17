@@ -36,8 +36,7 @@ class ConsultantMiddleware:
             response = response or self.get_response(request)
             if admin_page:
                 try:
-                    from .menu import add_header_bell, add_sidebar_style, add_trash_button
-                    add_sidebar_style(request, response)  # simpler left menu (menu.py)
+                    from .menu import add_header_bell, add_trash_button
                     add_trash_button(request, response)  # 🗑️ next to 增加 (menu.py)
                     add_header_bell(request, response)  # 🔔 明天 / 后天 in the header (menu.py)
                 except Exception:  # never break a 后台 page for a button
