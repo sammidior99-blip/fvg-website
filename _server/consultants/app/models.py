@@ -132,6 +132,8 @@ class Referral(models.Model):
     product = models.CharField("签约产品", max_length=10, choices=PRODUCTS, blank=True)
     amount = models.DecimalField("合约金额", max_digits=12, decimal_places=2, null=True, blank=True)
     currency = models.CharField("货币", max_length=3, choices=CURRENCY, default="HKD")
+    avatar = models.FileField("头像", storage=media_storage, upload_to="avatars/", blank=True, validators=IMAGE,
+        help_text="显示在关系图上（jpg / png / webp，2MB 以内）。也可在关系图上点击此客户直接上传。")
     created_at = models.DateTimeField("报备时间", auto_now_add=True)
     updated_at = models.DateTimeField("最后更新", auto_now=True)
 

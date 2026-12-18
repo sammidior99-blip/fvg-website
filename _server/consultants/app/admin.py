@@ -307,17 +307,29 @@ class DueFilter(admin.SimpleListFilter):
     title, parameter_name = "跟进提醒", "due"
 
     def lookups(self, request, model_admin):
-        return (("overdue", "已逾期"), ("today", "今天要跟进"), ("due", "今天或之前（逾期 + 今天）"), ("week", "未来 7 天"), ("none", "未定跟进日期"))
+        return (("today", "今天要跟进"), ("soon", "🔔 明天 / 后天"), ("week", "未来 7 天"), ("none", "未定跟进日期"))  # 逾期 removed at the owner's request
 
     def queryset(self, request, qs):
         v, t = self.value(), timezone.localdate()
         if not v: return qs
         qs = qs.exclude(status__in=["signed", "closed", "released"])
-        if v == "overdue": return qs.filter(next_date__lt=t)
         if v == "today": return qs.filter(next_date=t)
-        if v == "due": return qs.filter(next_date__lte=t)
+        if v == "soon": return qs.filter(next_date__gt=t, next_date__lte=t + timedelta(days=2))
         if v == "week": return qs.filter(next_date__gt=t, next_date__lte=t + timedelta(days=7))
         if v == "none": return qs.filter(next_date__isnull=True)
+        return qs
+
+
+class StageFilter(admin.SimpleListFilter):
+    title, parameter_name = "进度", "stage"
+
+    def lookups(self, request, model_admin):
+        return (("new", "新报备"), ("active", "跟进中（已联系 / 会谈 / 方案）"), ("signed", "已签约"), ("closed", "暂不跟进"), ("released", "已释放"))
+
+    def queryset(self, request, qs):
+        v = self.value()
+        if v == "active": return qs.filter(status__in=["contacted", "meeting", "proposal"])
+        if v: return qs.filter(status=v)
         return qs
 
 
@@ -342,11 +354,32 @@ class TeamFilter(admin.SimpleListFilter):
 @admin.register(Referral)
 class LeadAdmin(admin.ModelAdmin):
     form = LeadForm
-    list_display = ("reg_date", "student_name", "gender", "phone", "coop", "consultant", "status", "next_col", "protection")
-    list_display_links = ("reg_date", "student_name")
-    list_filter = ("status", DueFilter, "coop_type", "consultant", ProtectionFilter, "source")
+    list_display = ("student_name", "phone", "consultant", "status_tag", "next_col")  # 简化: fewer columns
+    list_display_links = ("student_name",)
+    list_filter = (StageFilter, DueFilter, "coop_type")  # 简化: 进度, 跟进提醒, 合作方式
     search_fields = ("student_name", "parent_name", "phone", "wechat", "email", "coop_name", "notes")
-    date_hierarchy = "created_at"
+    change_list_template = "admin/consultants/referral_change_list.html"  # quick tabs, big search, filters folded away
+    TABS = (("全部", ""), ("今天要跟进", "due=today"), ("新报备", "stage=new"), ("跟进中", "stage=active"), ("已签约", "stage=signed"))
+
+    def changelist_view(self, request, extra_context=None):
+        cur = "&".join(f"{k}={v}" for k, v in request.GET.items() if k in ("due", "stage"))
+        tabs = [{"label": a, "url": "?" + b if b else request.path, "on": b == cur} for a, b in self.TABS]
+        others = [k for k in request.GET if k not in ("due", "stage", "q", "o", "p")]
+        t = timezone.localdate()
+        soon = self.get_queryset(request).exclude(status__in=["signed", "closed", "released"]).filter(
+            next_date__gt=t, next_date__lte=t + timedelta(days=2)).count()  # 🔔 follow-ups / meetings tomorrow or the day after
+        bell = {"n": soon, "url": "?due=soon", "on": cur == "due=soon"}
+        return super().changelist_view(request, {**(extra_context or {}), "fv_tabs": tabs, "fv_bell": bell, "fv_filters_open": bool(others)})
+
+    def get_actions(self, request):
+        return super().get_actions(request) if request.user.is_superuser else {}  # 简化: no tick boxes for consultants
+
+    @admin.display(description="进度", ordering="status")
+    def status_tag(self, obj):
+        bg = {"new": "#2f6fb5", "contacted": "#6a5acd", "meeting": "#b26a00", "proposal": "#b26a00", "signed": "#2e7d32",
+              "closed": "#616161", "released": "#8e2424"}.get(obj.status, "#616161")
+        return format_html('<span style="background:{};color:#fff;padding:2px 10px;border-radius:999px;white-space:nowrap">{}</span>',
+                           bg, obj.get_status_display())
 
     def get_form(self, request, obj=None, **kw):
         Form = super().get_form(request, obj, **kw)
@@ -368,9 +401,9 @@ class LeadAdmin(admin.ModelAdmin):
         return tuple(x for x in self.list_display if x != "consultant")
 
     def get_list_filter(self, request):
-        if request.user.is_superuser: return self.list_filter
+        if request.user.is_superuser: return self.list_filter + ("consultant",)
         c = own(request)
-        return ((TeamFilter,) if c and c.downline_ids() else ()) + ("status", DueFilter, "coop_type", ProtectionFilter)
+        return ((TeamFilter,) if c and c.downline_ids() else ()) + self.list_filter
 
     def has_change_permission(self, request, obj=None):
         if obj is not None and not request.user.is_superuser:
@@ -379,7 +412,7 @@ class LeadAdmin(admin.ModelAdmin):
         return super().has_change_permission(request, obj)
 
     def get_fieldsets(self, request, obj=None):
-        fs = [("服务对象（学生）", {"fields": ("student_name", "gender", "id_last4", "grade", "school")}),
+        fs = [("服务对象（学生）", {"fields": ("student_name", "gender", "id_last4", "grade", "school", "avatar")}),
               ("客户（家长）", {"fields": ("parent_name", "phone", "wechat", "email", "interest")}),
               ("来源", {"fields": ("coop_type", "coop_name")}),
               ("跟进", {"fields": ("status", "next_date", "notes")}),
@@ -430,10 +463,11 @@ class LeadAdmin(admin.ModelAdmin):
     @admin.display(description="下次跟进日期", ordering="next_date")
     def next_col(self, obj):
         if not obj.next_date: return "—"
-        late = (timezone.localdate() - obj.next_date).days
-        if obj.status in ("signed", "closed", "released") or late < 0: return f"{obj.next_date:%Y-%m-%d}"
-        if late == 0: return format_html('<b style="color:#b26a00">{}（今天）</b>', f"{obj.next_date:%Y-%m-%d}")
-        return format_html('<b style="color:#c62828">{}（逾期 {} 天）</b>', f"{obj.next_date:%Y-%m-%d}", late)
+        days = (obj.next_date - timezone.localdate()).days
+        if obj.status not in ("signed", "closed", "released"):
+            if days == 0: return format_html('<b style="color:#b26a00">{}（今天）</b>', f"{obj.next_date:%Y-%m-%d}")
+            if days in (1, 2): return format_html('<b style="color:#d4a017">🔔 {}（{}）</b>', f"{obj.next_date:%Y-%m-%d}", "明天" if days == 1 else "后天")
+        return f"{obj.next_date:%Y-%m-%d}"  # no 逾期 marking (removed at the owner's request)
 
     @admin.display(description="报备时间", ordering="created_at")
     def reg_date(self, obj): return timezone.localtime(obj.created_at).strftime("%Y-%m-%d")
@@ -880,12 +914,39 @@ class TeamTreeAdmin(admin.ModelAdmin):
     def has_change_permission(self, request, obj=None): return False
     def has_delete_permission(self, request, obj=None): return False
 
+    def get_urls(self):
+        from django.urls import path
+        return [path("avatar/", self.admin_site.admin_view(self.avatar_view), name="consultants_teamtree_avatar")] + super().get_urls()
+
+    def avatar_view(self, request):
+        """关系图: upload a head photo for a consultant (c<pk>) or a client (r<pk>). The page shrinks it to 256 px first."""
+        import uuid
+        from django.core.exceptions import PermissionDenied
+        from django.http import JsonResponse
+        from django.shortcuts import get_object_or_404
+        if not request.user.is_superuser: raise PermissionDenied
+        if request.method != "POST": return JsonResponse({"error": "POST only"}, status=405)
+        f, who = request.FILES.get("file"), request.POST.get("id", "")
+        ext = (f.name.rsplit(".", 1)[-1] if f and "." in f.name else "").lower()
+        if not f or ext not in ("jpg", "jpeg", "png", "webp") or f.size > 2 * 1024 * 1024:
+            return JsonResponse({"error": "请选择 2MB 以内的 jpg / png / webp 图片"}, status=400)
+        if who[:1] == "c": obj, field = get_object_or_404(Consultant, pk=who[1:]), "photo"
+        elif who[:1] == "r": obj, field = get_object_or_404(Referral, pk=who[1:]), "avatar"
+        else: return JsonResponse({"error": "bad id"}, status=400)
+        old = getattr(obj, field).name
+        getattr(obj, field).save(f"{uuid.uuid4().hex}.{ext}", f, save=False)   # random name: the folder is public
+        obj.save(update_fields=[field, "updated_at"])
+        if old and old != getattr(obj, field).name:
+            try: getattr(obj, field).storage.delete(old)
+            except Exception: pass
+        return JsonResponse({"url": getattr(obj, field).url})
+
     def changelist_view(self, request, extra_context=None):
         from django.core.exceptions import PermissionDenied
         if not request.user.is_superuser: raise PermissionDenied
-        from .tree import build
-        tree, totals = build()
-        ctx = {**self.admin_site.each_context(request), "title": "关系图", "opts": self.model._meta, "tree": tree, "totals": totals}
+        from .tree import build_graph
+        graph, totals = build_graph()
+        ctx = {**self.admin_site.each_context(request), "title": "关系图", "opts": self.model._meta, "graph": graph, "totals": totals}
         return TemplateResponse(request, "admin/consultants/tree.html", ctx)
 
 
@@ -947,7 +1008,8 @@ def _get_app_list(request, app_label=None):
                     if me:
                         from django.urls import reverse
                         m["admin_url"] = reverse("admin:consultants_consultant_change", args=[me.pk])
-    return app_list
+    from .menu import hide
+    return hide(app_list)  # 文章 and 回收筒 out of the menu (menu.py)
 
 
 admin.site.get_app_list = _get_app_list

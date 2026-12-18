@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("consultants", "0013_survey_reward"),
+        ("consultants", "0014_referral_avatar"),
     ]
 
     operations = [

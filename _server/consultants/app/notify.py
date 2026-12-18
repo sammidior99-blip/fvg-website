@@ -115,7 +115,7 @@ def assigned(r):
 # ------------------------------------------------------------------ daily digest
 
 def digest_data(today=None):
-    """Per consultant: overdue / due today / protection ending soon, plus unassigned website leads for the company."""
+    """Per consultant: due today / protection ending soon, plus unassigned website leads for the company."""
     from .models import Referral
     today = today or timezone.localdate()
     out = {}
@@ -124,9 +124,8 @@ def digest_data(today=None):
         if not r.consultant_id:
             if timezone.localdate(r.created_at) <= today - timedelta(days=1): unassigned.append(r)
             continue
-        d = out.setdefault(r.consultant, {"overdue": [], "today": [], "expiring": []})
-        if r.next_date and r.next_date < today: d["overdue"].append(r)
-        elif r.next_date == today: d["today"].append(r)
+        d = out.setdefault(r.consultant, {"today": [], "expiring": []})
+        if r.next_date == today: d["today"].append(r)  # 逾期 list removed at the owner's request
         u = r.protected_until()
         if u not in (None, "permanent") and (u - today).days in WARN_DAYS: d["expiring"].append(r)
     return {c: d for c, d in out.items() if any(d.values())}, unassigned
@@ -143,7 +142,7 @@ def _table(rs, today, extra):
         elif extra == "报备时间":
             x = f"{timezone.localtime(r.created_at):%Y-%m-%d}"
         else:
-            x = f"{r.next_date:%Y-%m-%d}" + (f"（逾期 {(today - r.next_date).days} 天）" if r.next_date < today else "")
+            x = f"{r.next_date:%Y-%m-%d}"
         body += format_html('<tr><td style="padding:4px 10px"><a href="{}">{}</a></td><td style="padding:4px 10px">{}</td>'
                             '<td style="padding:4px 10px">{}</td><td style="padding:4px 10px">{}</td></tr>',
                             lead_url(r), r.student_name or "—", " ".join(x for x in (r.parent_name, r.phone) if x) or "—",
@@ -153,7 +152,7 @@ def _table(rs, today, extra):
 
 def _sections(d, today, with_consultant=False):
     html = ""
-    for key, title, extra in (("overdue", "已逾期", "下次跟进日期"), ("today", "今天要跟进", "下次跟进日期"),
+    for key, title, extra in (("today", "今天要跟进", "下次跟进日期"),
                               ("expiring", "保护期快到（到期后其他顾问可重新报备；更新跟进可延长保护）", "保护期至")):
         if d.get(key):
             html += f'<h3 style="font-size:15px;margin:16px 0 6px">{title}（{len(d[key])}）</h3>' + _table(d[key], today, extra)
@@ -168,22 +167,21 @@ def send_digest(today=None, dry_run=False, stdout=None):
     for c, d in per.items():
         to = consultant_email(c)
         n = sum(len(v) for v in d.values())
-        subj = f"【跟进提醒 {today:%m-%d}】逾期 {len(d['overdue'])} · 今天 {len(d['today'])} · 保护期快到 {len(d['expiring'])}"
+        subj = f"【跟进提醒 {today:%m-%d}】今天 {len(d['today'])} · 保护期快到 {len(d['expiring'])}"
         say(f"{c.code} {c.name_zh} <{to or '没有邮箱'}>: {n} items")
         if to and not dry_run:
             sent += send([to], subj, _sections(d, today), f"{c.name_zh} 你好，以下是今天需要处理的客户。", sync=True)
     # company summary
     html = ""
     for c, d in per.items():
-        if d["overdue"] or d["expiring"]:
+        if d["expiring"]:
             html += f'<h2 style="font-size:16px;margin:22px 0 4px">{escape(c.name_zh)}（{escape(c.code)}）</h2>' + \
-                    _sections({"overdue": d["overdue"], "expiring": d["expiring"]}, today)
+                    _sections({"expiring": d["expiring"]}, today)
     if unassigned:
         html += f'<h2 style="font-size:16px;margin:22px 0 4px">未分派的官网预约（{len(unassigned)}）</h2>' + _table(unassigned, today, "报备时间")
-    total_over = sum(len(d["overdue"]) for d in per.values())
-    say(f"company <{', '.join(company()) or '未设置 NOTIFY_EMAILS'}>: overdue {total_over}, unassigned {len(unassigned)}")
+    say(f"company <{', '.join(company()) or '未设置 NOTIFY_EMAILS'}>: unassigned {len(unassigned)}")
     if html and company() and not dry_run:
-        sent += send(company(), f"【每日跟进总表 {today:%m-%d}】逾期 {total_over} · 未分派 {len(unassigned)}", html, sync=True)
+        sent += send(company(), f"【每日跟进总表 {today:%m-%d}】未分派 {len(unassigned)}", html, sync=True)
     return sent
 
 

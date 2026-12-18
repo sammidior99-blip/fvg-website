@@ -25,7 +25,23 @@ class ConsultantMiddleware:
             translation.activate(ADMIN_LANGUAGE)
             request.LANGUAGE_CODE = ADMIN_LANGUAGE
         try:
-            response = self.get_response(request)
+            response = None
+            if admin_page:
+                try:
+                    from .menu import home_redirect
+                    response = home_redirect(request)  # no 后台 home page: straight to 客户 (menu.py)
+                except Exception:
+                    import logging
+                    logging.getLogger(__name__).exception("home redirect")
+            response = response or self.get_response(request)
+            if admin_page:
+                try:
+                    from .menu import add_header_bell, add_trash_button
+                    add_trash_button(request, response)  # 🗑️ next to 增加 (menu.py)
+                    add_header_bell(request, response)  # 🔔 明天 / 后天 in the header (menu.py)
+                except Exception:  # never break a 后台 page for a button
+                    import logging
+                    logging.getLogger(__name__).exception("trash button")
         finally:
             _local.request = None
             if admin_page:
