@@ -23,7 +23,7 @@ def build_graph():
         lead_ids.add(r.pk)
         n_lead[r.consultant_id] += 1
         if r.status == "signed": n_signed[r.consultant_id] += 1
-        sub = r.get_status_display()
+        sub = r.get_status_display() + (" · 问卷" if r.source == "survey" else "")
         if r.status == "signed" and r.amount: sub += f" · {r.currency} {r.amount:,.0f}"
         nodes.append({"id": f"r{r.pk}", "kind": "client", "status": r.status,
                       "name": r.student_name or r.parent_name or "客户", "sub": sub,

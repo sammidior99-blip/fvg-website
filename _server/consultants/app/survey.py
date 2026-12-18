@@ -1,5 +1,5 @@
 """升学问卷 /s/<code>/survey: the questionnaire a consultant (or their downline) sends after a first talk with the client.
-The key point is booking a meeting with two 升学顾问. On submit the client gets the reward straight away: the 升学时间表 PDF
+The key point is booking a meeting with a 顾问. On submit the client gets the reward straight away: the 升学时间表 PDF
 (download button + an e-mail if they gave one). The book 《升学指南》 is given in person after the meeting (ticked in the 后台).
 The client belongs to the consultant whose questionnaire they filled in first (leads.from_survey)."""
 import logging
@@ -25,8 +25,8 @@ BOOK_AHEAD = 60  # a meeting can be booked from tomorrow up to this many days ah
 
 T = {
     "zh": {"html": "zh-HK", "brand": "中昊寰宇", "title": "升學問卷", "reward_default": "升學時間表",
-           "lead": "{n} 邀請您填寫這份簡單問卷，並預約與兩位升學顧問見面。提交後即送您《{g}》：甚麼時候該做甚麼，一目了然。",
-           "sec_you": "關於您", "sec_plan": "升學計劃", "sec_meet": "預約與兩位升學顧問見面",
+           "lead": "{n} 邀請您填寫這份簡單問卷，並預約與顧問見面。提交後即送您《{g}》：甚麼時候該做甚麼，一目了然。",
+           "sec_you": "關於您", "sec_plan": "升學計劃", "sec_meet": "預約與顧問見面",
            "name": "您的稱呼", "role": "您是", "phone": "電話（WhatsApp）", "email": "電郵", "either": "電話或電郵最少填一項，時間表會同時發送到電郵。",
            "grade": "學生現時年級", "grade_ph": "例如：中四／Year 10／高一", "stage": "未來大概計劃", "regions": "意向地區（可多選）",
            "meet_date": "希望見面日期", "meet_slot": "時段", "meet_mode": "見面方式",
@@ -36,15 +36,15 @@ T = {
            "err_date": "請選擇明天起 60 天內的見面日期。", "err_slot": "請選擇見面時段。", "err_consent": "請勾選同意。", "err_many": "提交太頻密，請稍後再試。",
            "done": "多謝！已收到您的問卷", "download": "下載《{g}》PDF", "mailed": "我們亦已把時間表發送到 {e}。",
            "later": "《{g}》稍後會由顧問發送給您。", "booked": "您預約的見面時間：{m}", "contact": "您的顧問 {n} 會盡快與您確認。",
-           "book": "見面後，兩位升學顧問會親手送上《升學指南》一本。",
+           "book": "見面後，顧問會親手送上《升學指南》一本。",
            "roles": {"parent": "家長", "student": "學生本人"},
            "stages": {"hs": "海外高中", "ug": "本科", "pg": "研究生", "camp": "研學／夏校", "unsure": "未確定"},
            "regions_l": {"us": "美國", "uk": "英國", "ca": "加拿大", "au": "澳洲／新西蘭", "hk": "香港", "sg": "新加坡", "eu": "歐洲其他", "unsure": "未確定"},
            "slots": {"am": "上午 10:00–12:00", "pm": "下午 14:00–17:00", "eve": "晚上 19:00–21:00"},
            "modes": {"office": "到公司面談", "online": "網上視像"}},
     "cn": {"html": "zh-CN", "brand": "中昊寰宇", "title": "升学问卷", "reward_default": "升学时间表",
-           "lead": "{n} 邀请您填写这份简单问卷，并预约与两位升学顾问见面。提交后即送您《{g}》：什么时候该做什么，一目了然。",
-           "sec_you": "关于您", "sec_plan": "升学计划", "sec_meet": "预约与两位升学顾问见面",
+           "lead": "{n} 邀请您填写这份简单问卷，并预约与顾问见面。提交后即送您《{g}》：什么时候该做什么，一目了然。",
+           "sec_you": "关于您", "sec_plan": "升学计划", "sec_meet": "预约与顾问见面",
            "name": "您的称呼", "role": "您是", "phone": "电话（微信／WhatsApp）", "email": "邮箱", "either": "电话或邮箱至少填一项，时间表会同时发送到邮箱。",
            "grade": "学生目前年级", "grade_ph": "例如：初三／高一／Year 10", "stage": "未来大概计划", "regions": "意向地区（可多选）",
            "meet_date": "希望见面日期", "meet_slot": "时段", "meet_mode": "见面方式",
@@ -54,15 +54,15 @@ T = {
            "err_date": "请选择明天起 60 天内的见面日期。", "err_slot": "请选择见面时段。", "err_consent": "请勾选同意。", "err_many": "提交太频繁，请稍后再试。",
            "done": "谢谢！已收到您的问卷", "download": "下载《{g}》PDF", "mailed": "我们也已把时间表发送到 {e}。",
            "later": "《{g}》稍后会由顾问发送给您。", "booked": "您预约的见面时间：{m}", "contact": "您的顾问 {n} 会尽快与您确认。",
-           "book": "见面后，两位升学顾问会亲手送上《升学指南》一本。",
+           "book": "见面后，顾问会亲手送上《升学指南》一本。",
            "roles": {"parent": "家长", "student": "学生本人"},
            "stages": {"hs": "海外高中", "ug": "本科", "pg": "研究生", "camp": "研学／夏校", "unsure": "未确定"},
            "regions_l": {"us": "美国", "uk": "英国", "ca": "加拿大", "au": "澳洲／新西兰", "hk": "香港", "sg": "新加坡", "eu": "欧洲其他", "unsure": "未确定"},
            "slots": {"am": "上午 10:00–12:00", "pm": "下午 14:00–17:00", "eve": "晚上 19:00–21:00"},
            "modes": {"office": "到公司面谈", "online": "线上视频"}},
     "en": {"html": "en", "brand": "Firmament Voyage Global", "title": "Study-abroad questionnaire", "reward_default": "Study Timeline",
-           "lead": "{n} invites you to answer a few quick questions and book a meeting with two of our education consultants. Submit it and get the {g} straight away: what to do, and when.",
-           "sec_you": "About you", "sec_plan": "Your plans", "sec_meet": "Book a meeting with two education consultants",
+           "lead": "{n} invites you to answer a few quick questions and book a meeting with our consultant. Submit it and get the {g} straight away: what to do, and when.",
+           "sec_you": "About you", "sec_plan": "Your plans", "sec_meet": "Book a meeting with our consultant",
            "name": "Your name", "role": "You are", "phone": "Phone (WhatsApp)", "email": "Email", "either": "Fill in at least a phone or an email. The timeline is also sent to your email.",
            "grade": "Student's current grade", "grade_ph": "e.g. Year 10 / Grade 9", "stage": "Rough plan for the future", "regions": "Destinations (choose any)",
            "meet_date": "Preferred date", "meet_slot": "Time", "meet_mode": "Meeting type",
@@ -72,7 +72,7 @@ T = {
            "err_date": "Please choose a date from tomorrow up to 60 days ahead.", "err_slot": "Please choose a time.", "err_consent": "Please tick to agree.", "err_many": "Too many submissions, please try again later.",
            "done": "Thank you! We have your answers", "download": "Download the {g} (PDF)", "mailed": "We have also sent it to {e}.",
            "later": "Your consultant will send you the {g} shortly.", "booked": "Your meeting: {m}", "contact": "Your consultant {n} will confirm it with you soon.",
-           "book": "After the meeting, the two consultants will give you a copy of our book, the Study Guide.",
+           "book": "After the meeting, the consultant will give you a copy of our book, the Study Guide.",
            "roles": {"parent": "Parent", "student": "Student"},
            "stages": {"hs": "Overseas high school", "ug": "Undergraduate", "pg": "Postgraduate", "camp": "Summer / study camp", "unsure": "Not sure yet"},
            "regions_l": {"us": "USA", "uk": "UK", "ca": "Canada", "au": "Australia / NZ", "hk": "Hong Kong", "sg": "Singapore", "eu": "Other Europe", "unsure": "Not sure yet"},

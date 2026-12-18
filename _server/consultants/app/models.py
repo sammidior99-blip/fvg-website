@@ -341,7 +341,7 @@ MODES = [("office", "到公司面谈"), ("online", "线上视频")]
 
 
 class Survey(models.Model):
-    """One 升学问卷 filled in through a consultant's link /s/<code>/survey, with the meeting the client booked with two 升学顾问.
+    """One 升学问卷 filled in through a consultant's link /s/<code>/survey, with the meeting the client booked with a 顾问.
     Every submission is kept, so it is always clear which consultant's questionnaire a client filled in first: the client belongs
     to that consultant (see leads.from_survey)."""
     consultant = models.ForeignKey(Consultant, verbose_name="发出问卷的顾问", null=True, on_delete=models.SET_NULL, related_name="surveys")
@@ -360,7 +360,7 @@ class Survey(models.Model):
     meet_date = models.DateField("预约见面日期", null=True, blank=True)
     meet_slot = models.CharField("预约时段", max_length=5, choices=SLOTS, blank=True)
     meet_mode = models.CharField("见面方式", max_length=10, choices=MODES, blank=True)
-    met = models.BooleanField("已与两位升学顾问见面", default=False)
+    met = models.BooleanField("已与顾问见面", default=False)
     book_given = models.BooleanField("已赠送《升学指南》", default=False)
     lang = models.CharField("语言", max_length=2, choices=LANGS, default="zh")
     ip = models.CharField("IP", max_length=45, blank=True)

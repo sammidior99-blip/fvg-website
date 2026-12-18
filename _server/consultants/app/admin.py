@@ -31,7 +31,7 @@ def enquiry_model():
 
 
 # ================================================================ consultants
-SURVEY_HELP = ("与客户初步沟通后，把这个升学问卷链接发给客户：客户填写问卷并预约与两位升学顾问见面，提交后即时获赠《升学时间表》"
+SURVEY_HELP = ("与客户初步沟通后，把这个升学问卷链接发给客户：客户填写问卷并预约与顾问见面，提交后即时获赠《升学时间表》"
               "（有填邮箱的也会收到电邮）；见面后再赠送《升学指南》一本。"
               "客户以最早填写的问卷为准，归属于发出该问卷链接的顾问（之前手动报备的也会按问卷改过来，已签约的除外）；"
               "之后再经其他顾问的链接填写，归属不变。")
@@ -1056,7 +1056,7 @@ class SurveyOwnerFilter(admin.SimpleListFilter):
 
 @admin.register(Survey)
 class SurveyAdmin(admin.ModelAdmin):
-    list_display = ("when", "name", "phone", "meeting_col", "met", "book_given", "stage", "regions_col", "consultant", "owner_col", "first", "reward_sent")
+    list_display = ("when", "name", "owner_col", "phone", "meeting_col", "met", "book_given", "stage", "regions_col", "consultant", "first", "reward_sent")
     list_display_links = ("when", "name")
     list_filter = (SurveyOwnerFilter, "met", "book_given", "meet_date", "consultant", "stage", "role")
     search_fields = ("name", "phone", "email")
@@ -1090,7 +1090,7 @@ class SurveyAdmin(admin.ModelAdmin):
         if obj.referral_id and ({"met", "book_given"} & set(form.changed_data)):
             from .leads import note
             r = obj.referral
-            note(r, "已与两位升学顾问见面" + ("，已赠送《升学指南》" if obj.book_given else "") + "。" if obj.met
+            note(r, "已与顾问见面" + ("，已赠送《升学指南》" if obj.book_given else "") + "。" if obj.met
                  else ("已赠送《升学指南》。" if obj.book_given else "取消见面／赠书记录。"))
             r.last_activity = timezone.now()
             r.save()
@@ -1104,7 +1104,7 @@ class SurveyAdmin(admin.ModelAdmin):
     @admin.display(description="意向地区")
     def regions_col(self, obj): return obj.regions_display() or "—"
 
-    @admin.display(description="客户归属顾问", ordering="owner")
+    @admin.display(description="第一个顾问（客户归属）", ordering="owner")
     def owner_col(self, obj):
         if not obj.owner: return "—（未分派）"
         if obj.consultant_id and obj.owner_id != obj.consultant_id:

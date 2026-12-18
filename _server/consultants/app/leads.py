@@ -147,7 +147,7 @@ def from_survey(s):
                 note(r, f"按最早问卷，归属由 {r.consultant.name_zh if r.consultant else '未分派'} 改为 {owner.name_zh}。")
             r.consultant, r.code, r.source, r.last_activity = owner, owner.code, "survey", timezone.now()
     if s.meet_date and r.status != "signed":  # the meeting booked in the questionnaire
-        note(r, f"客户预约与两位升学顾问见面：{s.meeting_display()}。")
+        note(r, f"客户预约与顾问见面：{s.meeting_display()}。")
         if r.status in ("new", "contacted", "closed"): r.status = "meeting"
         if not r.next_date or r.next_date < timezone.localdate() or s.meet_date < r.next_date: r.next_date = s.meet_date
     r.save()
