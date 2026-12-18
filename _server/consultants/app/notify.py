@@ -263,7 +263,7 @@ def new_survey(s, r):
             intro = f"客户填写了 {r.consultant.name_zh} 的升学问卷，已获赠升学时间表，归属 {r.consultant.name_zh}。"
         else:
             intro = "客户填写了升学问卷，但未有归属顾问，请到后台分派。"
-        intro += f"预约见面：{s.meeting_display()}，请安排两位升学顾问并与客户确认；见面后赠送《升学指南》。" if s.meet_date else ""
+        intro += f"预约见面：{s.meeting_display()}，请安排顾问并与客户确认；见面后赠送《升学指南》。" if s.meet_date else ""
         send(company(), f"【升学问卷】{who} · {s.meeting_display() or '未预约'} · {r.consultant.name_zh if r.consultant else '未分派'}", rows, intro)
         if r.consultant:
             send([consultant_email(r.consultant)], f"【升学问卷】{who} 预约 {s.meeting_display() or '—'}", rows,
@@ -283,16 +283,16 @@ def send_reward(s, g, url, t, gname, meeting=""):
             if t["html"] == "en":
                 subject = f"Your {gname}"
                 body = (f"Dear {name},\n\nThank you for filling in our questionnaire. Your {gname} is attached; you can also download it here (link valid for 30 days):\n{url}\n\n"
-                        + (f"Your meeting with two of our education consultants: {meeting}. Your consultant will confirm it with you, and you will receive our book, the Study Guide, at the meeting.\n\n" if meeting else "")
+                        + (f"Your meeting with our consultant: {meeting}. Your consultant will confirm it with you, and you will receive our book, the Study Guide, at the meeting.\n\n" if meeting else "")
                         + "Firmament Voyage Global")
             elif t["html"] == "zh-CN":
                 subject = f"您的《{gname}》"
                 body = (f"{name} 您好：\n\n谢谢您填写升学问卷。附件是您的《{gname}》，也可以用以下链接下载（30 天内有效）：\n{url}\n\n"
-                        + (f"您预约与两位升学顾问见面：{meeting}。顾问会与您确认时间，见面后会送上《升学指南》一本。\n\n" if meeting else "") + "中昊寰宇")
+                        + (f"您预约与顾问见面：{meeting}。顾问会与您确认时间，见面后会送上《升学指南》一本。\n\n" if meeting else "") + "中昊寰宇")
             else:
                 subject = f"您的《{gname}》"
                 body = (f"{name} 您好：\n\n多謝您填寫升學問卷。附件是您的《{gname}》，亦可用以下連結下載（30 天內有效）：\n{url}\n\n"
-                        + (f"您預約與兩位升學顧問見面：{meeting}。顧問會與您確認時間，見面後會送上《升學指南》一本。\n\n" if meeting else "") + "中昊寰宇")
+                        + (f"您預約與顧問見面：{meeting}。顧問會與您確認時間，見面後會送上《升學指南》一本。\n\n" if meeting else "") + "中昊寰宇")
             from django.core.mail import EmailMessage
             m = EmailMessage(subject, body, None, [s.email])
             try:
