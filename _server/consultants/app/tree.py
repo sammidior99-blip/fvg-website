@@ -39,10 +39,11 @@ def build():
             "#c62828" if late > 0 else "#b26a00" if late == 0 else "inherit", f"{r.next_date:%m-%d}", f"（逾期 {late} 天）" if late > 0 else "（今天）" if late == 0 else "")
         deal = format_html(" · {}", f"{r.currency} {r.amount:,.0f}") if r.status == "signed" and r.amount else ""
         line = format_html('<span class="fvt-ico">●</span><a href="{}">{}</a> <span class="fvt-m">{}{}</span> '
-                           '<span class="fvt-st" style="background:{}">{}</span>{}{}',
+                           '<span class="fvt-st" style="background:{}">{}</span>{}{}{}',
                            reverse("admin:consultants_referral_change", args=[r.pk]), r.student_name or r.parent_name or "客户",
                            f"家长 {r.parent_name} · " if r.parent_name and r.student_name else "", r.phone or "",
-                           ST_COLOR.get(r.status, "#757575"), r.get_status_display(), nxt, deal)
+                           ST_COLOR.get(r.status, "#757575"), r.get_status_display(), nxt, deal,
+                           mark_safe(' <span class="fvt-m">· 问卷</span>') if r.source == "survey" else "")
         sub = from_client.get(r.pk)
         if sub and sub.pk not in seen:   # this client became a 推荐渠道: their own team sits under them
             seen.add(sub.pk)

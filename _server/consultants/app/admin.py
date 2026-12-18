@@ -994,7 +994,7 @@ class SurveyOwnerFilter(admin.SimpleListFilter):
 
 @admin.register(Survey)
 class SurveyAdmin(admin.ModelAdmin):
-    list_display = ("when", "name", "phone", "meeting_col", "met", "book_given", "stage", "regions_col", "consultant", "owner_col", "first", "reward_sent")
+    list_display = ("when", "name", "owner_col", "phone", "meeting_col", "met", "book_given", "stage", "regions_col", "consultant", "first", "reward_sent")
     list_display_links = ("when", "name")
     list_filter = (SurveyOwnerFilter, "met", "book_given", "meet_date", "consultant", "stage", "role")
     search_fields = ("name", "phone", "email")
@@ -1042,7 +1042,7 @@ class SurveyAdmin(admin.ModelAdmin):
     @admin.display(description="意向地区")
     def regions_col(self, obj): return obj.regions_display() or "—"
 
-    @admin.display(description="客户归属顾问", ordering="owner")
+    @admin.display(description="第一个顾问（客户归属）", ordering="owner")
     def owner_col(self, obj):
         if not obj.owner: return "—（未分派）"
         if obj.consultant_id and obj.owner_id != obj.consultant_id:
