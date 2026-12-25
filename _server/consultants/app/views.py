@@ -65,6 +65,19 @@ def api(request):
     }, json_dumps_params={"ensure_ascii": False})
 
 
+# 升学问卷 = the company's questionnaire on 问卷星 (wjx.cn), shared by the consultants from the 后台.
+# The client writes their consultant's name in it; ?sojumpparm=<code> also records the code with each answer in 问卷星.
+WJX_DEFAULT = "https://v.wjx.cn/vm/PptrxDY.aspx?pwx=1"
+
+
+def wjx_url(c=None):
+    from urllib.parse import urlencode
+    from django.conf import settings
+    base = getattr(settings, "WJX_SURVEY_URL", WJX_DEFAULT) or ""
+    if not base or c is None: return base
+    return base + ("&" if "?" in base else "?") + urlencode({"sojumpparm": c.code})
+
+
 @require_GET
 def qr(request, code, kind):
     """QR codes: link-qr.png = the consultant's personal link; survey-qr.png = their 升学问卷 link;
@@ -76,7 +89,7 @@ def qr(request, code, kind):
         if not c.wa_number(): return HttpResponse(status=404)
         data = f"https://wa.me/{c.wa_number()}"
     elif kind == "survey":
-        data = request.build_absolute_uri(f"/s/{c.code}/survey")
+        data = wjx_url(c) or request.build_absolute_uri(f"/s/{c.code}/survey")
     else:
         data = request.build_absolute_uri(f"/s/{c.code}")
     buf = io.BytesIO()

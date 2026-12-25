@@ -135,6 +135,11 @@ def survey(request, code):
     c = find(code)
     if not c:  # unknown or departed consultant with nobody to forward to: the website
         return HttpResponseRedirect("/")
+    from .views import wjx_url
+    if request.method != "POST" and wjx_url():  # the questionnaire now lives on 问卷星: old links and QR codes go there
+        r = HttpResponseRedirect(wjx_url(c))
+        r.set_cookie(COOKIE, c.code, max_age=DAYS * 86400, samesite="Lax", httponly=True, secure=request.is_secure())
+        return r
     lang = _lang(request, c)
     t = T[lang]
     if request.method != "POST":

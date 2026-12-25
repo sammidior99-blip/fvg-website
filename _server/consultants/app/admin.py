@@ -31,10 +31,9 @@ def enquiry_model():
 
 
 # ================================================================ consultants
-SURVEY_HELP = ("与客户初步沟通后，把这个升学问卷链接发给客户：客户填写问卷并预约与顾问见面，提交后即时获赠《升学时间表》"
-              "（有填邮箱的也会收到电邮）；见面后再赠送《升学指南》一本。"
-              "客户以最早填写的问卷为准，归属于发出该问卷链接的顾问（之前手动报备的也会按问卷改过来，已签约的除外）；"
-              "之后再经其他顾问的链接填写，归属不变。")
+SURVEY_HELP = ("与客户初步沟通后，把这个升学问卷（问卷星）链接或二维码发给客户。"
+               "请提醒客户在问卷中填写你的姓名，公司才知道客户是你介绍的；问卷结果在问卷星后台查看。"
+               "下面有可直接复制的发送文字。")
 
 
 class ConsultantForm(forms.ModelForm):
@@ -110,16 +109,16 @@ class ConsultantAdmin(admin.ModelAdmin):
         info = ("在网站上显示的资料", {"fields": ("name_zh", "name_en", "title_zh", "title_en", "photo", "phone", "whatsapp", "wechat_id", "wechat_qr", "email")})
         if not request.user.is_superuser:
             return (("我的专属链接及二维码", {"fields": ("code_info", "link", "qr_big")}),
-                    ("升学问卷链接", {"fields": ("survey_link", "survey_qr"), "description": SURVEY_HELP}), info,
+                    ("升学问卷（问卷星）", {"fields": ("survey_link", "survey_text", "survey_qr"), "description": SURVEY_HELP}), info,
                     ("我介绍的人", {"fields": ("team",), "description": "这些人报备的客户，你可以在“客户报备”中查看（只读）。"}))
         return (("专属链接及二维码", {"fields": ("code_info", "link", "qr_big", "lang")}),
-                ("升学问卷链接", {"fields": ("survey_link", "survey_qr"), "description": SURVEY_HELP}), info,
+                ("升学问卷（问卷星）", {"fields": ("survey_link", "survey_text", "survey_qr"), "description": SURVEY_HELP}), info,
                 ("推荐关系", {"fields": ("kind", "parent", "team")}),
                 ("后台账号（顾问自行登录查看客户进度）", {"fields": ("login", "password", "is_admin", "require_2fa", "reset_2fa")}),
                 ("状态", {"fields": ("active", "forward_to", "created_at", "updated_at")}))
 
     def get_readonly_fields(self, request, obj=None):
-        return ("code_info", "link", "qr_big", "survey_link", "survey_qr", "team", "created_at", "updated_at")
+        return ("code_info", "link", "qr_big", "survey_link", "survey_text", "survey_qr", "team", "created_at", "updated_at")
 
     def get_list_display(self, request):
         return self.list_display if request.user.is_superuser else ("name_zh", "code", "link", "survey_link", "qr_small")
@@ -214,8 +213,19 @@ class ConsultantAdmin(admin.ModelAdmin):
     @admin.display(description="升学问卷链接")
     def survey_link(self, obj):
         if not obj.pk: return "保存后显示"
-        u = f"{SITE}/s/{obj.code}/survey"
-        return format_html('<a href="{}" target="_blank" rel="noopener">{}</a>', u, u)
+        from .views import wjx_url
+        u = wjx_url(obj) or f"{SITE}/s/{obj.code}/survey"
+        return format_html('<a href="{}" target="_blank" rel="noopener" style="word-break:break-all">{}</a>', u, u)
+
+    @admin.display(description="发送给客户的文字（可直接复制）")
+    def survey_text(self, obj):
+        if not obj.pk: return "保存后显示"
+        from .views import wjx_url
+        u = wjx_url(obj) or f"{SITE}/s/{obj.code}/survey"
+        msg = f"您好！请花两分钟填写这份升学问卷，方便我们为孩子做初步规划：{u}\n（填写时请在问卷中注明您的顾问：{obj.name_zh}）"
+        return format_html('<textarea readonly rows="4" style="width:100%;max-width:560px" onclick="this.select()">{}</textarea>'
+                           '<div><button type="button" class="button" onclick="var t=this.parentNode.previousElementSibling;t.select();'
+                           'navigator.clipboard&&navigator.clipboard.writeText(t.value);this.textContent=\'已复制\'">复制</button></div>', msg)
 
     @admin.display(description="升学问卷二维码")
     def survey_qr(self, obj):
